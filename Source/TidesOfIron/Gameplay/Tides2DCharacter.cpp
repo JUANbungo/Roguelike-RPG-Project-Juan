@@ -13,6 +13,10 @@ ATides2DCharacter::ATides2DCharacter()
 	bUseControllerRotationYaw = false;
 	GetCharacterMovement()->bOrientRotationToMovement = false;
 
+	// Pure-2D pawn: hide the default 3D skeletal mesh so only the layered flipbooks render
+	GetMesh()->SetHiddenInGame(true);
+	GetMesh()->SetCastShadow(false);
+
 	// 2.5D Angled HD-2D Camera Setup
 	CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
 	CameraBoom->SetupAttachment(RootComponent);

@@ -10,6 +10,19 @@ characters lit by real 3D lights.
 | **Paper2D** | Built-in (also in `TidesOfIron.Build.cs`) | Flipbooks, sprite components, sprite lighting |
 | **PaperZD** | Free on Fab | AnimBP-style state machines and AnimNotifies for flipbooks |
 
+**PaperZD caution:** it is NOT declared in `TidesOfIron.uproject` — declaring a Fab plugin that
+isn't installed makes the project fail to load on machines without it. After installing PaperZD
+locally, add this to `TidesOfIron.uproject` → `Plugins`:
+
+```json
+{
+	"Name": "PaperZD",
+	"Enabled": true
+}
+```
+
+Nothing in C++ depends on PaperZD; it only powers editor-side flipbook state machines.
+
 ## 2. Texture import settings (critical for crisp pixels)
 
 | Setting | Value |
