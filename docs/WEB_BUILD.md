@@ -18,20 +18,27 @@ tests/               <- node tests (rules + headless DOM smoke)
 
 ## Art pipeline (16-bit assets)
 
-The AI-generated sheets in `Assets/` are 2720x1530 grids on a solid magenta
-`#FF00FF` chroma-key. `Tools/build_atlas.py` converts them to transparent PNGs,
-slices the frame grids (8-col layout: Mandirigma 8x10, Juan Bungo 8x8, bosses
-8x7 / 10x7), trims, normalizes to 64px / 96px cells, and emits ~840 KB of
-`web/assets/` images. `build_web.py` inlines them as data URIs so the single
-HTML file stays offline-playable (~1.2 MB total).
+Character sprites are **procedurally generated pixel art** — every frame is
+drawn from one parameterized rig (`Tools/generate_sprites.py`), so proportions
+are identical across frames and nothing is ever cut off at cell edges:
 
-Used in game: player (Mandirigma idle/walk/attack), Master Juan Bungo (guide box
-portrait + NPC sprite in Shrine rooms), spirit enemies + Shadow Anito boss,
-clockwork enemies + Iron Marshal boss (auto-picked by faction/boss flags from
-`DT_Enemies.json`), Act 1/Act 2 tileset backdrops, stormy-archipelago menu bg.
+- Player: 12 frames — idle 0-3 (breathing bob), walk 4-9 (6-step leg cycle),
+  attack 10-11 (raise + thrust with jade motion trail)
+- Master Juan Bungo: 6 frames — hooded idle with pulsing violet skull-staff glow
+- Spirit enemy / Machine enemy: 6 frames — idle drift + 2 windup poses
+  (brightened eyes, raised claws/hammer, glow)
+- Bosses (96px): Shadow Anito (antlers, floating arms, jade idol core) and
+  Iron Marshal (furnace core, raised war-hammer windup)
 
-Rebuild art after changing sheets: `python3 Tools/build_atlas.py` (a minute —
-full-resolution chroma keying).
+All sprites use the official palette (Abyssal Obsidian / Anito Jade / Boiler
+Amber / Corrupted Violet) and ship as tiny atlases (~13 KB total).
+
+`Tools/build_atlas.py` derives the remaining assets from the AI sheets in
+`Assets/`: menu background, seamless biome ground tiles (average palette +
+value noise — seamless by construction), and the Juan Bungo portrait.
+
+Rebuild all art: `python3 Tools/build_atlas.py && python3 Tools/generate_sprites.py`
+then `python3 Tools/build_web.py` (game ships as a ~430 KB single HTML file).
 
 `web/rules.js` deliberately has zero DOM references so the exact combat math that ships to
 players is what the Node test suite verifies. `web/game.js` is the only browser-coupled file.
