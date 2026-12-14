@@ -15,7 +15,8 @@ public class TidesOfIron : ModuleRules
 			"GameplayAbilities",
 			"GameplayTags",
 			"UMG",
-			"EnhancedInput"
+			"EnhancedInput",
+			"Paper2D"
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[]

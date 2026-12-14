@@ -12,6 +12,8 @@ and frontier gunslingers against mandirigma, pendekar, nak muay, crossbowmen, an
 | `docs/CoreRules.md` | Attributes, diminishing returns, path rules, weapon affinity, elemental combo chain |
 | `docs/UCoreRPGAttributeSet.md` | GAS attribute set design: attribute list, tags, formulas, C++ header sketch |
 | `docs/GettingStarted.md` | How to run it: maps, widget blueprints, page navigation, loading screen |
+| `docs/UI_Blueprints.md` | Widget trees for the character creator and action combat HUD, plus the `IMC_TidesCombat` input checklist |
+| `docs/HD2D_Pipeline.md` | HD-2D / 16-bit 2.5D visual pipeline: Paper2D, crisp texture settings, sprite material, 8-directional flipbook rig |
 | `TidesOfIron_Prototype.html` | **Download and double-click** — self-contained browser prototype of the page flow and core rules (no install, no server) |
 | `Prototype/` | Served-mode prototype source (`index.html`) and the standalone build script |
 | `Data/DT_JobLineages.json` | Job1 / Job2 / Job3 / EnhanceUpgrade rows for all 8 lineages |

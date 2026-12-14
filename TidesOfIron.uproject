@@ -12,7 +12,8 @@
 				"Engine",
 				"GameplayAbilities",
 				"UMG",
-				"EnhancedInput"
+				"EnhancedInput",
+				"Paper2D"
 			]
 		}
 	],
