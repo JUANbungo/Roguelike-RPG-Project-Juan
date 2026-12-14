@@ -26,6 +26,51 @@
 
   const { Rules, Data, State } = TIDES;
 
+  /* ---------------- Art assets (16-bit atlases, embedded data URIs) ------- */
+
+  const Assets = { images: {} };
+
+  function loadAssets(done) {
+    const entries = Object.entries(window.__TIDES_ASSETS__ || {});
+    if (typeof Image === "undefined" || entries.length === 0) { done(); return; }
+    let pending = entries.length;
+    for (const [key, uri] of entries) {
+      const img = new Image();
+      img.onload = () => { Assets.images[key] = img; pending -= 1; if (pending === 0) done(); };
+      img.onerror = () => { pending -= 1; if (pending === 0) done(); };
+      img.src = uri;
+    }
+  }
+
+  function spriteMeta(key) { return (window.__TIDES_ASSET_META__ || {})[key]; }
+
+  /* Draws one frame from an atlas, bottom-center anchored on (x, y).
+   * Falls back gracefully (returns false) when art is unavailable. */
+  function drawFrame(ctx, key, frameIndex, x, y, scale, flip, brighten) {
+    const meta = spriteMeta(key);
+    const img = Assets.images["atlas_" + key];
+    if (!meta || !img || frameIndex >= meta.frames) return false;
+    const col = frameIndex % meta.cols;
+    const row = Math.floor(frameIndex / meta.cols);
+    const width = meta.frame_w * scale;
+    const height = meta.frame_h * scale;
+    ctx.save();
+    ctx.translate(x, y);
+    if (flip) ctx.scale(-1, 1);
+    if (brighten) ctx.filter = "brightness(1.9)";
+    ctx.drawImage(img, col * meta.frame_w, row * meta.frame_h, meta.frame_w, meta.frame_h,
+      -width / 2, -height / 2, width, height);
+    ctx.restore();
+    return true;
+  }
+
+  function drawShadow(ctx, x, y, radius) {
+    ctx.beginPath();
+    ctx.ellipse(x, y, radius, radius * 0.3, 0, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(0,0,0,0.35)";
+    ctx.fill();
+  }
+
   function el(id) { return document.getElementById(id); }
   function div(parent, className, text) {
     const node = document.createElement("div");
@@ -267,6 +312,10 @@
       this.decayTimer = STATUS_DECAY_INTERVAL;
       this.x = 520 + Math.random() * 380;
       this.y = 60 + Math.random() * 420;
+      const occidental = ["Europe", "America"].includes(row.CountryOrFaction);
+      this.spriteKey = this.isBoss
+        ? (occidental ? "boss_knight" : "boss_anito")
+        : (occidental ? "machine" : "spirit");
     }
 
     get isBoss() { return String(this.row.Name || "").startsWith("E_Boss"); }
@@ -345,28 +394,41 @@
 
     draw(ctx) {
       if (this.isDead) return;
-      const occidental = ["Europe", "America"].includes(this.row.CountryOrFaction);
-      let color = occidental ? "#738cba" : "#b829e3";
-      if (this.state === "WINDUP") color = "#e5e0f2";
-      ctx.beginPath();
-      ctx.arc(this.x, this.y, this.isBoss ? 20 : 13, 0, Math.PI * 2);
-      ctx.fillStyle = color; ctx.fill();
-      ctx.strokeStyle = "rgba(0,0,0,0.4)"; ctx.lineWidth = 1.5; ctx.stroke();
+      const winding = this.state === "WINDUP";
+      const scale = this.isBoss ? 1.5 : 1.0;
+      const clock = Arena.animClock || 0;
+      const frame = winding
+        ? 4 + (Math.floor(clock * 8) % 2)
+        : Math.floor(clock * 6) % 4;
+      drawShadow(ctx, this.x, this.y + (this.isBoss ? 60 : 26), this.isBoss ? 34 : 18);
+      const flip = !!(Arena.player && this.x > Arena.player.x);
+      const drawn = drawFrame(ctx, this.spriteKey, frame, this.x, this.y - 6,
+        scale, flip, winding);
+      if (!drawn) {
+        const occidental = ["Europe", "America"].includes(this.row.CountryOrFaction);
+        let color = occidental ? "#738cba" : "#b829e3";
+        if (winding) color = "#e5e0f2";
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.isBoss ? 20 : 13, 0, Math.PI * 2);
+        ctx.fillStyle = color; ctx.fill();
+        ctx.strokeStyle = "rgba(0,0,0,0.4)"; ctx.lineWidth = 1.5; ctx.stroke();
+      }
       const width = this.isBoss ? 56 : 32;
+      const barY = this.y - (this.isBoss ? 88 : 44);
       if (this.armor > 0) {
         ctx.fillStyle = "#599ef2";
-        ctx.fillRect(this.x - width / 2, this.y - 29, width * (this.armor / this.maxArmor), 3);
+        ctx.fillRect(this.x - width / 2, barY, width * (this.armor / this.maxArmor), 3);
       }
       if (this.hp < this.maxHp) {
         ctx.fillStyle = "#e52633";
-        ctx.fillRect(this.x - width / 2, this.y - 24, width * (this.hp / this.maxHp), 3);
+        ctx.fillRect(this.x - width / 2, barY + 5, width * (this.hp / this.maxHp), 3);
       }
       const comboReady = !!this.statuses.Soaked;
-      ctx.fillStyle = this.state === "WINDUP" ? "#ff911a" : (comboReady ? "#27d99b" : "#ece6d9");
+      ctx.fillStyle = winding ? "#ff911a" : (comboReady ? "#27d99b" : "#ece6d9");
       ctx.font = "12px monospace";
-      ctx.fillText(`${this.state === "WINDUP" ? ">> " : ""}${this.predicted}`, this.x - 30, this.y - 34);
+      ctx.fillText(`${winding ? ">> " : ""}${this.predicted}`, this.x - 30, barY - 5);
       const status = this.statusText();
-      if (status) { ctx.fillStyle = "#45d9fa"; ctx.font = "10px monospace"; ctx.fillText(status, this.x - 30, this.y + 30); }
+      if (status) { ctx.fillStyle = "#45d9fa"; ctx.font = "10px monospace"; ctx.fillText(status, this.x - 30, this.y + (this.isBoss ? 66 : 30)); }
     }
   }
 
@@ -449,6 +511,7 @@
       this.player = {
         x: 150, y: H / 2, hp: State.playerHp, maxHp: State.maxPlayerHp,
         facing: { x: 1, y: 0 }, normalCd: 0, heavyCd: 0,
+        moving: false, attackAnim: 0, animClock: 0,
         takeDamage: (amount) => {
           State.playerHp = Math.max(0, State.playerHp - amount);
           this.player.hp = State.playerHp;
@@ -457,6 +520,7 @@
         },
       };
       this.enemies = [];
+      this.npc = this.waveRows.length === 0 ? { x: 480, y: 250 } : null;
       this.refreshHud();
       if (this.waveRows.length === 0) {
         State.broadcastGuideDialogue("TUTORIAL_STEP_4", "EmberGlow");
@@ -574,6 +638,7 @@
       if (!player || State.playerHp <= 0) return;
       if (isHeavy ? player.heavyCd > 0 : player.normalCd > 0) return;
       if (isHeavy) player.heavyCd = HEAVY_COOLDOWN; else player.normalCd = NORMAL_COOLDOWN;
+      player.attackAnim = 0.22;
 
       const weaponRow = State.primaryWeaponRow();
       const penalty = Rules.evaluateWeaponCompatibility(
@@ -668,6 +733,7 @@
       if (!this.running) return;
       const delta = Math.min(0.05, (time - (this.lastTime || time)) / 1000);
       this.lastTime = time;
+      this.animClock = (this.animClock || 0) + delta;
 
       const player = this.player;
       if (player && State.playerHp > 0 && el("next-room").style.display !== "block") {
@@ -678,15 +744,18 @@
         if (this.keys.w || this.keys.arrowup) vy -= 1;
         if (this.keys.s || this.keys.arrowdown) vy += 1;
         const length = Math.hypot(vx, vy);
+        player.moving = length > 0;
         if (length > 0) {
           player.x += (vx / length) * PLAYER_SPEED * delta;
           player.y += (vy / length) * PLAYER_SPEED * delta;
           player.facing = { x: vx / length, y: vy / length };
         }
-        player.x = Math.max(20, Math.min(W - 20, player.x));
-        player.y = Math.max(20, Math.min(H - 20, player.y));
+        player.x = Math.max(30, Math.min(W - 30, player.x));
+        player.y = Math.max(40, Math.min(H - 30, player.y));
         player.normalCd = Math.max(0, player.normalCd - delta);
         player.heavyCd = Math.max(0, player.heavyCd - delta);
+        player.attackAnim = Math.max(0, player.attackAnim - delta);
+        player.animClock += delta;
       }
 
       for (const enemy of this.enemies) enemy.physics(delta);
@@ -707,9 +776,17 @@
 
     draw() {
       const ctx = this.ctx;
-      ctx.fillStyle = "#171921";
-      ctx.fillRect(0, 0, W, H);
-      ctx.strokeStyle = "rgba(39,217,155,0.06)";
+      const biome = String((this.currentRoom || {}).Biome || "").toLowerCase();
+      const bg = Assets.images[biome.includes("clockwork") ? "bg_act2" : "bg_act1"];
+      if (bg) {
+        ctx.drawImage(bg, 0, 0, W, H);
+        ctx.fillStyle = "rgba(13,15,22,0.72)";
+        ctx.fillRect(0, 0, W, H);
+      } else {
+        ctx.fillStyle = "#171921";
+        ctx.fillRect(0, 0, W, H);
+      }
+      ctx.strokeStyle = "rgba(39,217,155,0.05)";
       for (let x = 0; x < W; x += 48) {
         ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
       }
@@ -719,15 +796,37 @@
 
       const player = this.player;
       if (player) {
-        ctx.beginPath();
-        ctx.arc(player.x, player.y, 16, 0, Math.PI * 2);
-        ctx.fillStyle = "#26d99b"; ctx.fill();
-        ctx.strokeStyle = "rgba(0,0,0,0.35)"; ctx.lineWidth = 1.5; ctx.stroke();
-        ctx.strokeStyle = "rgba(217,222,230,0.9)"; ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(player.x, player.y);
-        ctx.lineTo(player.x + player.facing.x * 26, player.y + player.facing.y * 26);
-        ctx.stroke();
+        drawShadow(ctx, player.x, player.y + 24, 18);
+        const clock = player.animClock || 0;
+        let frame = Math.floor(clock * 6) % 4;
+        if (player.attackAnim > 0) frame = 10 + (Math.floor(clock * 12) % 2);
+        else if (player.moving) frame = 4 + Math.floor(clock * 10) % 6;
+        const drawn = drawFrame(ctx, "player", frame, player.x, player.y - 8,
+          1.1, player.facing.x < 0, false);
+        if (!drawn) {
+          ctx.beginPath();
+          ctx.arc(player.x, player.y, 16, 0, Math.PI * 2);
+          ctx.fillStyle = "#26d99b"; ctx.fill();
+          ctx.strokeStyle = "rgba(0,0,0,0.35)"; ctx.lineWidth = 1.5; ctx.stroke();
+          ctx.strokeStyle = "rgba(217,222,230,0.9)"; ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(player.x, player.y);
+          ctx.lineTo(player.x + player.facing.x * 26, player.y + player.facing.y * 26);
+          ctx.stroke();
+        }
+        if (player.hp < player.maxHp) {
+          ctx.fillStyle = "#e52633";
+          ctx.fillRect(player.x - 18, player.y - 40, 36 * (player.hp / player.maxHp), 4);
+        }
+      }
+
+      if (this.npc) {
+        drawShadow(ctx, this.npc.x, this.npc.y + 24, 18);
+        const frame = Math.floor((this.animClock || 0) * 4) % 6;
+        drawFrame(ctx, "guide", frame, this.npc.x, this.npc.y - 8, 1.15, false, false);
+        ctx.fillStyle = "#27d99b";
+        ctx.font = "11px monospace";
+        ctx.fillText("Master Juan Bungo", this.npc.x - 52, this.npc.y - 48);
       }
 
       for (const enemy of this.enemies) enemy.draw(ctx);
@@ -738,8 +837,21 @@
 
   function boot() {
     Data.loadEmbedded(window.__TIDES_DATA__);
-    buildMenu();
-    showScreen("menu");
+    const assets = window.__TIDES_ASSETS__ || {};
+    if (assets.menu_bg) {
+      el("menu").style.background =
+        "linear-gradient(rgba(13,15,22,0.78), rgba(13,15,22,0.92)), "
+        + `url(${assets.menu_bg}) center / cover no-repeat`;
+    }
+    if (assets.portrait_juanbungo) {
+      const portrait = el("guide-portrait");
+      portrait.textContent = "";
+      portrait.style.background = `url(${assets.portrait_juanbungo}) center / cover no-repeat`;
+    }
+    loadAssets(() => {
+      buildMenu();
+      showScreen("menu");
+    });
   }
 
   window.TidesGame = { boot, Arena, openShrine };

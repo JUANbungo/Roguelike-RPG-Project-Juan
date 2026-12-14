@@ -20,12 +20,12 @@ as design reference only.
 
 | # | Task | Notes |
 |---|------|-------|
-| 1 | Slice sprite sheets into an atlas + animation states | `Assets/Sprites/*.png` are magenta `#FF00FF` chroma-keyed; slice in `Tools/` at build time, replace placeholder circles |
-| 2 | Tileset background per biome | `TS_Act1_SEA_ArchipelagoRuins.png`, `TS_Act2_Clockwork_Fortress.png`; spec in `docs/Roguelike_Dungeon_And_Tileset_Spec.md` |
+| 1 | Slice sprite sheets into an atlas + animation states | ✅ Done — `Tools/build_atlas.py`: chroma-key + grid slicing, idle/walk/attack anims, faction auto-pick (spirit vs machine, bosses) |
+| 2 | Tileset background per biome | ✅ Done — Act 1 / Act 2 tileset backdrops drawn per room Biome |
 | 3 | HUD skin from `UI_DarkGothic_HUD_Sheet.png` | Hotbar frames, affinity border colors, Juan Bungo dialogue box art |
-| 4 | Main menu backdrop + post-FX | `BG_MainMenu_StormyArchipelago.png`; vignette + subtle CRT scanline shader |
+| 4 | Main menu backdrop + post-FX | ✅ Done — `BG_MainMenu_StormyArchipelago.png` + gradient vignette; CRT scanline shader still open |
 | 5 | Audio pass | BGM + SFX; keep total size small (the single-file build must stay downloadable) |
-| 6 | Juan Bungo portrait | Use `T_NPC_JuanBungo_16Bit.png` in the guide box (inline as a small data URI) |
+| 6 | Juan Bungo portrait | ✅ Done — portrait in guide box + animated NPC sprite in Shrine rooms |
 
 ## P2 — Roguelike depth
 

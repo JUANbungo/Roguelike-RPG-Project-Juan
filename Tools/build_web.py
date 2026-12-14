@@ -6,11 +6,18 @@ HTML file that runs offline with a double-click (no server, no engine).
 Usage: python3 Tools/build_web.py
 """
 
+import base64
 import json
 import pathlib
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+ASSET_DIR = ROOT / "web" / "assets"
+ASSET_FILES = [
+    "atlas_player.png", "atlas_juanbungo.png", "atlas_boss_anito.png",
+    "atlas_boss_knight.png", "atlas_spirit.png", "atlas_machine.png",
+    "menu_bg.jpg", "bg_act1.jpg", "bg_act2.jpg", "portrait_juanbungo.jpg",
+]
 TABLE_FILES = {
     "job_lineages": "DT_JobLineages.json",
     "weapons": "DT_Weapons.json",
@@ -162,6 +169,8 @@ select, input[type=text] { background:#1c2130; color:#ECE6D9; border:1px solid #
 
 </div>
 <script>window.__TIDES_DATA__ = __DATA__;</script>
+<script>window.__TIDES_ASSETS__ = __ASSETS__;</script>
+<script>window.__TIDES_ASSET_META__ = __META__;</script>
 <script>__RULES__</script>
 <script>__GAME__</script>
 </body>
@@ -182,8 +191,24 @@ def main() -> int:
             print(f"error: {name} contains a literal </script> sequence")
             return 1
 
+    assets = {}
+    for name in ASSET_FILES:
+        path = ASSET_DIR / name
+        if not path.exists():
+            print(f"warning: missing asset {path} — run Tools/build_atlas.py first")
+            continue
+        mime = "image/png" if name.endswith(".png") else "image/jpeg"
+        encoded = base64.b64encode(path.read_bytes()).decode("ascii")
+        assets[path.stem] = f"data:{mime};base64,{encoded}"
+    meta = {}
+    meta_path = ASSET_DIR / "atlas_meta.json"
+    if meta_path.exists():
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+
     html = (TEMPLATE
             .replace("__DATA__", json.dumps(data, ensure_ascii=False))
+            .replace("__ASSETS__", json.dumps(assets))
+            .replace("__META__", json.dumps(meta))
             .replace("__RULES__", rules_js)
             .replace("__GAME__", game_js))
 
@@ -191,7 +216,8 @@ def main() -> int:
     out.write_text(html, encoding="utf-8")
     size_kb = out.stat().st_size / 1024
     rows = sum(len(v) for v in data.values())
-    print(f"Built {out.name} ({size_kb:.0f} KB, {rows} data rows, 8 tables)")
+    print(f"Built {out.name} ({size_kb:.0f} KB, {rows} data rows, 8 tables, "
+          f"{len(assets)} art assets)")
     return 0
 
 
