@@ -384,8 +384,10 @@
           }
         }
       }
-      if (count >= 80 && (maxX - minX) >= 6 && (maxY - minY) >= 18) {
-        boxes.push({ x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 });
+      const bw = maxX - minX + 1;
+      const bh = maxY - minY + 1;
+      if (count >= 80 && bw >= 6 && bh >= 18 && bw / bh <= 3.5) {
+        boxes.push({ x: minX, y: minY, w: bw, h: bh });
       }
     }
     return sortBoxes(boxes);
