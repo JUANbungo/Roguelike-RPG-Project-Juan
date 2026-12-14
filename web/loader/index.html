@@ -1,0 +1,809 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tides Sprite Animation Loader</title>
+<style>
+  :root {
+    --bg: #11131a;
+    --panel: #1a1d27;
+    --panel2: #20242f;
+    --line: #2c3140;
+    --jade: #27d99b;
+    --amber: #e8922d;
+    --violet: #b829e3;
+    --cyan: #45d9fa;
+    --text: #ece6d9;
+    --dim: #8a94a6;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Courier New", monospace;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  header h1 { font-size: 16px; color: var(--jade); letter-spacing: 2px; }
+  header .tag { font-size: 11px; color: var(--dim); }
+  header .spacer { flex: 1; }
+  button, select, input[type="text"] {
+    background: var(--panel2);
+    color: var(--text);
+    border: 1px solid var(--line);
+    font-family: inherit;
+    font-size: 12px;
+    padding: 5px 10px;
+    cursor: pointer;
+  }
+  button:hover { border-color: var(--jade); color: var(--jade); }
+  button.primary { border-color: var(--jade); color: var(--jade); }
+  button.danger:hover { border-color: #e52633; color: #e52633; }
+  input[type="range"] { accent-color: var(--jade); }
+  main {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 250px 1fr 330px;
+    gap: 10px;
+    padding: 10px;
+    min-height: 0;
+  }
+  .col { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    padding: 10px;
+  }
+  .panel h2 {
+    font-size: 11px;
+    letter-spacing: 1.5px;
+    color: var(--amber);
+    margin-bottom: 8px;
+    text-transform: uppercase;
+  }
+  .panel .hint { font-size: 10px; color: var(--dim); margin-top: 6px; line-height: 1.5; }
+  .sheet-item {
+    padding: 6px 8px;
+    border: 1px solid var(--line);
+    margin-bottom: 6px;
+    cursor: pointer;
+    font-size: 11px;
+    display: flex;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .sheet-item.active { border-color: var(--jade); color: var(--jade); }
+  .sheet-item .count { color: var(--dim); }
+  .row { display: flex; align-items: center; gap: 8px; margin: 6px 0; font-size: 12px; }
+  .row label { min-width: 86px; color: var(--dim); font-size: 11px; }
+  .row input[type="number"] {
+    width: 56px; background: var(--panel2); color: var(--text);
+    border: 1px solid var(--line); font-family: inherit; padding: 4px 6px;
+  }
+  .row .val { min-width: 42px; color: var(--jade); font-size: 11px; }
+  #sheetWrap {
+    flex: 1;
+    overflow: auto;
+    background:
+      repeating-conic-gradient(#171a22 0% 25%, #1d212c 0% 50%) 0 0 / 24px 24px;
+    border: 1px solid var(--line);
+    position: relative;
+    min-height: 240px;
+  }
+  #sheetCanvas { display: block; cursor: crosshair; }
+  #previewCanvas { background: #14161e; border: 1px solid var(--line); display: block; width: 100%; }
+  #rosterCanvas { background: #14161e; border: 1px solid var(--line); display: block; width: 100%; }
+  .playbar { display: flex; align-items: center; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  #frameStrip {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    padding: 6px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    min-height: 92px;
+  }
+  .thumb {
+    border: 1px solid var(--line);
+    background: #22262f;
+    cursor: pointer;
+    flex: 0 0 auto;
+    padding: 2px;
+  }
+  .thumb.selected { border-color: var(--jade); background: #1c2a24; }
+  .thumb canvas { display: block; }
+  .anim-item {
+    padding: 6px 8px;
+    border: 1px solid var(--line);
+    margin-bottom: 6px;
+    font-size: 11px;
+    cursor: pointer;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+  }
+  .anim-item.active { border-color: var(--cyan); color: var(--cyan); }
+  .anim-item .form-devil { color: var(--violet); }
+  .anim-item .form-normal { color: var(--jade); }
+  #toast {
+    position: fixed;
+    bottom: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--panel2);
+    border: 1px solid var(--jade);
+    color: var(--jade);
+    padding: 8px 16px;
+    font-size: 12px;
+    display: none;
+    z-index: 10;
+  }
+  .statusbar {
+    padding: 6px 16px;
+    border-top: 1px solid var(--line);
+    font-size: 11px;
+    color: var(--dim);
+    display: flex;
+    gap: 18px;
+    flex-wrap: wrap;
+  }
+  .statusbar b { color: var(--jade); }
+</style>
+</head>
+<body>
+<header>
+  <h1>TIDES SPRITE ANIMATION LOADER</h1>
+  <span class="tag">slice sheets &middot; play animations &middot; normalize heights &middot; export for your game</span>
+  <span class="spacer"></span>
+  <input type="file" id="fileInput" accept="image/*" multiple style="display:none">
+  <button id="btnLoad">+ Load Sheet Image(s)</button>
+  <button id="btnExport" class="primary">Export Atlas + JSON</button>
+</header>
+
+<main>
+  <div class="col">
+    <div class="panel">
+      <h2>Sheets</h2>
+      <div id="sheetList"></div>
+      <div class="hint">Drop PNG/JPG anywhere on the sheet view. Samples are preloaded examples.</div>
+    </div>
+    <div class="panel">
+      <h2>Slice</h2>
+      <div class="row"><label>Mode</label>
+        <select id="sliceMode">
+          <option value="auto">Auto detect (bg + shapes)</option>
+          <option value="grid">Uniform grid</option>
+        </select>
+      </div>
+      <div class="row"><label>BG tolerance</label>
+        <input type="range" id="tolerance" min="6" max="90" value="30">
+        <span class="val" id="toleranceVal">30</span>
+      </div>
+      <div class="row grid-only" style="display:none"><label>Rows</label><input type="number" id="gridRows" value="6" min="1"></div>
+      <div class="row grid-only" style="display:none"><label>Cols</label><input type="number" id="gridCols" value="5" min="1"></div>
+      <button id="btnSlice" class="primary">Re-slice sheet</button>
+      <div class="hint">Auto mode: reads corner background colors, finds connected sprites, trims each frame tight and sorts rows left-to-right.</div>
+    </div>
+    <div class="panel">
+      <h2>Height Rules</h2>
+      <div class="row"><label>Normal height</label>
+        <input type="range" id="normalHeight" min="40" max="220" value="96">
+        <span class="val" id="normalHeightVal">96</span>
+      </div>
+      <div class="row"><label>Devil scale</label>
+        <input type="range" id="devilScale" min="10" max="30" value="16">
+        <span class="val" id="devilScaleVal">1.6x</span>
+      </div>
+      <div class="hint">Every NORMAL-form animation renders at the same height. DEVIL / transformed forms render bigger (scale &times;). Applies to preview, roster and exported JSON.</div>
+    </div>
+  </div>
+
+  <div class="col">
+    <div id="sheetWrap"><canvas id="sheetCanvas"></canvas></div>
+    <div id="frameStrip"></div>
+  </div>
+
+  <div class="col">
+    <div class="panel">
+      <h2>Animation Preview</h2>
+      <canvas id="previewCanvas" width="310" height="240"></canvas>
+      <div class="playbar">
+        <button id="btnPlay" class="primary">&#9654; Play</button>
+        <div class="row" style="margin:0"><label style="min-width:auto">FPS</label>
+          <input type="range" id="fps" min="1" max="30" value="8" style="width:90px">
+          <span class="val" id="fpsVal">8</span>
+        </div>
+      </div>
+      <div class="hint">Ground line = sprite feet. Bottom-center anchored, same as in-game drawFrame.</div>
+    </div>
+    <div class="panel">
+      <h2>Roster (height check)</h2>
+      <canvas id="rosterCanvas" width="310" height="150"></canvas>
+      <div class="hint">First frame of every animation, bottom-aligned. All normal forms must share one height line; devil forms tower above.</div>
+    </div>
+    <div class="panel">
+      <h2>Animations</h2>
+      <div class="row" style="margin-top:0"><label>Name</label><input type="text" id="animName" placeholder="idle / walk / attack..." style="flex:1"></div>
+      <div class="row"><label>Form</label>
+        <select id="animForm">
+          <option value="normal">normal (same height)</option>
+          <option value="devil">devil / transformed (bigger)</option>
+        </select>
+      </div>
+      <button id="btnCreateAnim" class="primary">Create from selected frames</button>
+      <div id="animList" style="margin-top:8px"></div>
+    </div>
+  </div>
+</main>
+
+<div class="statusbar">
+  <span>Sheet: <b id="stSheet">-</b></span>
+  <span>Frames: <b id="stFrames">0</b></span>
+  <span>Selected: <b id="stSel">0</b></span>
+  <span>Animations: <b id="stAnims">0</b></span>
+  <span id="stMsg"></span>
+</div>
+<div id="toast"></div>
+
+<script>
+"use strict";
+(function () {
+  const SAMPLES = window.__TIDES_SAMPLES__ || [];
+
+  const App = {
+    sheets: [],
+    active: -1,
+    selection: new Set(),
+    anims: [],
+    playing: true,
+    playT: 0,
+    playAnim: -1,
+    settings: { normalHeight: 96, devilScale: 1.6 },
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const sheetCanvas = $("sheetCanvas");
+  const sctx = sheetCanvas.getContext("2d");
+  const previewCanvas = $("previewCanvas");
+  const pctx = previewCanvas.getContext("2d");
+  const rosterCanvas = $("rosterCanvas");
+  const rctx = rosterCanvas.getContext("2d");
+
+  function toast(msg) {
+    const t = $("toast");
+    t.textContent = msg;
+    t.style.display = "block";
+    clearTimeout(t._h);
+    t._h = setTimeout(() => { t.style.display = "none"; }, 2600);
+  }
+
+  function activeSheet() { return App.sheets[App.active] || null; }
+
+  /* ---------------- sheet loading ---------------- */
+
+  function addSheet(name, img) {
+    App.sheets.push({ name, img, frames: [], w: img.width, h: img.height });
+    App.active = App.sheets.length - 1;
+    renderSheetList();
+    sliceActiveSheet();
+    updateStatus();
+  }
+
+  function loadSample(entry) {
+    const img = new Image();
+    img.onload = () => addSheet(entry.name, img);
+    img.src = entry.data;
+  }
+
+  function loadFiles(files) {
+    for (const file of files) {
+      if (!file.type.startsWith("image/")) continue;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => { addSheet(file.name, img); toast("Loaded " + file.name); };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    }
+  }
+
+  /* ---------------- slicing ---------------- */
+
+  function bgColors(data, w, h) {
+    const pts = [
+      [0, 0], [w - 1, 0], [0, h - 1], [w - 1, h - 1],
+      [Math.floor(w / 2), 0], [Math.floor(w / 2), h - 1],
+      [0, Math.floor(h / 2)], [w - 1, Math.floor(h / 2)],
+    ];
+    return pts.map(([x, y]) => {
+      const i = (y * w + x) * 4;
+      return [data[i], data[i + 1], data[i + 2]];
+    });
+  }
+
+  function nonBgMask(data, w, h, tol) {
+    const bgs = bgColors(data, w, h);
+    const mask = new Uint8Array(w * h);
+    for (let i = 0; i < w * h; i += 1) {
+      const r = data[i * 4], g = data[i * 4 + 1], b = data[i * 4 + 2], a = data[i * 4 + 3];
+      if (a < 24) { mask[i] = 1; continue; }
+      let isBg = false;
+      for (const [br, bgc, bb] of bgs) {
+        if (Math.abs(r - br) <= tol && Math.abs(g - bgc) <= tol && Math.abs(b - bb) <= tol) {
+          isBg = true; break;
+        }
+      }
+      if (!isBg) mask[i] = 1;
+    }
+    return mask;
+  }
+
+  function autoSlice(sheet, tol) {
+    const { img, w, h } = sheet;
+    const cv = document.createElement("canvas");
+    cv.width = w; cv.height = h;
+    const cx = cv.getContext("2d");
+    cx.drawImage(img, 0, 0);
+    const data = cx.getImageData(0, 0, w, h).data;
+    const mask = nonBgMask(data, w, h, tol);
+    const visited = new Uint8Array(w * h);
+    const boxes = [];
+    const stack = new Int32Array(w * h);
+    for (let start = 0; start < w * h; start += 1) {
+      if (!mask[start] || visited[start]) continue;
+      let top = 0;
+      stack[top++] = start;
+      visited[start] = 1;
+      let minX = w, maxX = 0, minY = h, maxY = 0, count = 0;
+      while (top > 0) {
+        const p = stack[--top];
+        const px = p % w, py = (p - px) / w;
+        count += 1;
+        if (px < minX) minX = px;
+        if (px > maxX) maxX = px;
+        if (py < minY) minY = py;
+        if (py > maxY) maxY = py;
+        for (let dy = -2; dy <= 2; dy += 1) {
+          for (let dx = -2; dx <= 2; dx += 1) {
+            const nx = px + dx, ny = py + dy;
+            if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+            const np = ny * w + nx;
+            if (mask[np] && !visited[np]) { visited[np] = 1; stack[top++] = np; }
+          }
+        }
+      }
+      if (count >= 80 && (maxX - minX) >= 6 && (maxY - minY) >= 18) {
+        boxes.push({ x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 });
+      }
+    }
+    return sortBoxes(boxes);
+  }
+
+  function sortBoxes(boxes) {
+    const sorted = boxes.slice().sort((a, b) => a.y - b.y);
+    const rows = [];
+    for (const b of sorted) {
+      const row = rows.find((r) => b.y <= r.maxY + 6);
+      if (row) { row.items.push(b); row.maxY = Math.max(row.maxY, b.y + b.h); }
+      else rows.push({ items: [b], maxY: b.y + b.h });
+    }
+    const out = [];
+    for (const row of rows) {
+      row.items.sort((a, b) => a.x - b.x);
+      for (const b of row.items) out.push(b);
+    }
+    return out;
+  }
+
+  function gridSlice(sheet, rows, cols) {
+    const cw = sheet.w / cols;
+    const chh = sheet.h / rows;
+    const cv = document.createElement("canvas");
+    cv.width = sheet.w; cv.height = sheet.h;
+    const cx = cv.getContext("2d");
+    cx.drawImage(sheet.img, 0, 0);
+    const data = cx.getImageData(0, 0, sheet.w, sheet.h).data;
+    const mask = nonBgMask(data, sheet.w, sheet.h, parseInt($("tolerance").value, 10));
+    const boxes = [];
+    for (let r = 0; r < rows; r += 1) {
+      for (let c = 0; c < cols; c += 1) {
+        const x0 = Math.floor(c * cw), y0 = Math.floor(r * chh);
+        const x1 = Math.floor((c + 1) * cw), y1 = Math.floor((r + 1) * chh);
+        let minX = x1, maxX = x0, minY = y1, maxY = y0, count = 0;
+        for (let y = y0; y < y1; y += 1) {
+          for (let x = x0; x < x1; x += 1) {
+            if (!mask[y * sheet.w + x]) continue;
+            count += 1;
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+        if (count >= 40) boxes.push({ x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 });
+      }
+    }
+    return boxes;
+  }
+
+  function sliceActiveSheet() {
+    const sheet = activeSheet();
+    if (!sheet) return;
+    const mode = $("sliceMode").value;
+    const tol = parseInt($("tolerance").value, 10);
+    if (mode === "grid") {
+      sheet.frames = gridSlice(sheet, parseInt($("gridRows").value, 10) || 1, parseInt($("gridCols").value, 10) || 1);
+    } else {
+      sheet.frames = autoSlice(sheet, tol);
+    }
+    App.selection.clear();
+    buildFrameStrip();
+    drawSheet();
+    updateStatus();
+  }
+
+  /* ---------------- sheet view ---------------- */
+
+  function fitSheetCanvas() {
+    const sheet = activeSheet();
+    if (!sheet) { sheetCanvas.width = 300; sheetCanvas.height = 120; return; }
+    sheetCanvas.width = sheet.w;
+    sheetCanvas.height = sheet.h;
+  }
+
+  function drawSheet() {
+    fitSheetCanvas();
+    const sheet = activeSheet();
+    sctx.clearRect(0, 0, sheetCanvas.width, sheetCanvas.height);
+    if (!sheet) {
+      sctx.fillStyle = "#8a94a6";
+      sctx.font = "13px monospace";
+      sctx.fillText("Load or drop a sprite sheet to begin.", 20, 60);
+      return;
+    }
+    sctx.drawImage(sheet.img, 0, 0);
+    sheet.frames.forEach((f, i) => {
+      sctx.strokeStyle = App.selection.has(i) ? "#27d99b" : "rgba(69,217,250,0.55)";
+      sctx.lineWidth = App.selection.has(i) ? 2 : 1;
+      sctx.strokeRect(f.x + 0.5, f.y + 0.5, f.w - 1, f.h - 1);
+      if (App.selection.has(i)) {
+        sctx.fillStyle = "rgba(39,217,155,0.12)";
+        sctx.fillRect(f.x, f.y, f.w, f.h);
+      }
+      sctx.fillStyle = "rgba(232,146,45,0.9)";
+      sctx.font = "10px monospace";
+      sctx.fillText(String(i), f.x + 2, f.y + 11);
+    });
+  }
+
+  function renderSheetList() {
+    const list = $("sheetList");
+    list.textContent = "";
+    App.sheets.forEach((s, i) => {
+      const item = document.createElement("div");
+      item.className = "sheet-item" + (i === App.active ? " active" : "");
+      const name = document.createElement("span");
+      name.textContent = s.name;
+      const count = document.createElement("span");
+      count.className = "count";
+      count.textContent = `${s.frames.length}f`;
+      item.appendChild(name);
+      item.appendChild(count);
+      item.onclick = () => {
+        App.active = i;
+        App.selection.clear();
+        renderSheetList();
+        buildFrameStrip();
+        drawSheet();
+        updateStatus();
+      };
+      list.appendChild(item);
+    });
+  }
+
+  /* ---------------- frames strip ---------------- */
+
+  function buildFrameStrip() {
+    const strip = $("frameStrip");
+    strip.textContent = "";
+    const sheet = activeSheet();
+    if (!sheet) return;
+    sheet.frames.forEach((f, i) => {
+      const cell = document.createElement("div");
+      cell.className = "thumb" + (App.selection.has(i) ? " selected" : "");
+      const cv = document.createElement("canvas");
+      const scale = Math.min(1, 80 / Math.max(f.w, f.h));
+      cv.width = Math.max(1, Math.round(f.w * scale));
+      cv.height = Math.max(1, Math.round(f.h * scale));
+      cv.getContext("2d").drawImage(sheet.img, f.x, f.y, f.w, f.h, 0, 0, cv.width, cv.height);
+      cell.appendChild(cv);
+      cell.onclick = () => {
+        if (App.selection.has(i)) App.selection.delete(i);
+        else App.selection.add(i);
+        buildFrameStrip();
+        drawSheet();
+        updateStatus();
+      };
+      strip.appendChild(cell);
+    });
+  }
+
+  /* ---------------- animations ---------------- */
+
+  function createAnim() {
+    const sheet = activeSheet();
+    if (!sheet) { toast("Load a sheet first"); return; }
+    if (App.selection.size === 0) { toast("Select frames first (click thumbnails or the sheet)"); return; }
+    const name = ($("animName").value || "").trim()
+      || ("anim" + (App.anims.length + 1));
+    const form = $("animForm").value;
+    const frames = Array.from(App.selection).sort((a, b) => a - b);
+    App.anims.push({
+      name, form, fps: parseInt($("fps").value, 10) || 8,
+      sheet: App.active, frames,
+    });
+    $("animName").value = "";
+    App.playAnim = App.anims.length - 1;
+    renderAnimList();
+    updateStatus();
+    toast(`Animation "${name}" created (${frames.length} frames, ${form})`);
+  }
+
+  function renderAnimList() {
+    const list = $("animList");
+    list.textContent = "";
+    App.anims.forEach((a, i) => {
+      const item = document.createElement("div");
+      item.className = "anim-item" + (i === App.playAnim ? " active" : "");
+      const left = document.createElement("span");
+      left.textContent = `${a.name} \u00b7 ${a.frames.length}f \u00b7 ${a.fps}fps`;
+      const right = document.createElement("span");
+      right.className = a.form === "devil" ? "form-devil" : "form-normal";
+      right.textContent = a.form;
+      item.appendChild(left);
+      item.appendChild(right);
+      item.onclick = () => { App.playAnim = i; App.playT = 0; renderAnimList(); };
+      item.oncontextmenu = (e) => {
+        e.preventDefault();
+        App.anims.splice(i, 1);
+        if (App.playAnim >= App.anims.length) App.playAnim = App.anims.length - 1;
+        renderAnimList();
+        updateStatus();
+      };
+      list.appendChild(item);
+    });
+  }
+
+  /* ---------------- preview + roster ---------------- */
+
+  function formHeight(form) {
+    return form === "devil"
+      ? App.settings.normalHeight * App.settings.devilScale
+      : App.settings.normalHeight;
+  }
+
+  function drawFrameAt(ctx, sheet, box, cx, groundY, targetH) {
+    const scale = targetH / box.h;
+    const w = box.w * scale;
+    const h = box.h * scale;
+    ctx.drawImage(sheet.img, box.x, box.y, box.w, box.h, cx - w / 2, groundY - h, w, h);
+  }
+
+  function drawPreview(dt) {
+    const sheet = activeSheet();
+    pctx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
+    const groundY = previewCanvas.height - 24;
+    pctx.strokeStyle = "rgba(138,148,166,0.4)";
+    pctx.beginPath();
+    pctx.moveTo(10, groundY + 0.5);
+    pctx.lineTo(previewCanvas.width - 10, groundY + 0.5);
+    pctx.stroke();
+    const anim = App.anims[App.playAnim];
+    if (!anim || !sheet) {
+      pctx.fillStyle = "#8a94a6";
+      pctx.font = "12px monospace";
+      pctx.fillText("Create an animation to preview it here.", 14, 60);
+      return;
+    }
+    if (App.playing) App.playT += dt;
+    const idx = anim.frames[Math.floor(App.playT * anim.fps) % anim.frames.length];
+    const box = sheet.frames[idx];
+    if (box) {
+      const targetH = formHeight(anim.form);
+      pctx.fillStyle = "rgba(0,0,0,0.35)";
+      pctx.beginPath();
+      pctx.ellipse(previewCanvas.width / 2, groundY, targetH * 0.22, targetH * 0.06, 0, 0, Math.PI * 2);
+      pctx.fill();
+      drawFrameAt(pctx, sheet, box, previewCanvas.width / 2, groundY, targetH);
+    }
+    pctx.fillStyle = "#45d9fa";
+    pctx.font = "11px monospace";
+    pctx.fillText(`${anim.name}  [${anim.form}]  frame ${anim.frames.indexOf(idx) + 1}/${anim.frames.length} @ ${anim.fps}fps`, 10, 16);
+  }
+
+  function drawRoster() {
+    rctx.clearRect(0, 0, rosterCanvas.width, rosterCanvas.height);
+    const groundY = rosterCanvas.height - 18;
+    rctx.strokeStyle = "rgba(138,148,166,0.4)";
+    rctx.beginPath();
+    rctx.moveTo(6, groundY + 0.5);
+    rctx.lineTo(rosterCanvas.width - 6, groundY + 0.5);
+    rctx.stroke();
+    let x = 26;
+    for (const anim of App.anims) {
+      const sheet = App.sheets[anim.sheet];
+      const box = sheet && sheet.frames[anim.frames[0]];
+      if (!box) continue;
+      const targetH = formHeight(anim.form);
+      drawFrameAt(rctx, sheet, box, x + (box.w * targetH / box.h) / 2, groundY, targetH);
+      rctx.fillStyle = anim.form === "devil" ? "#b829e3" : "#27d99b";
+      rctx.font = "9px monospace";
+      rctx.fillText(anim.name, x, groundY + 12);
+      x += Math.max(40, box.w * targetH / box.h) + 22;
+      if (x > rosterCanvas.width - 30) break;
+    }
+    const nh = App.settings.normalHeight;
+    rctx.strokeStyle = "rgba(39,217,155,0.5)";
+    rctx.setLineDash([4, 4]);
+    rctx.beginPath();
+    rctx.moveTo(6, groundY - nh);
+    rctx.lineTo(rosterCanvas.width - 6, groundY - nh);
+    rctx.stroke();
+    rctx.setLineDash([]);
+  }
+
+  /* ---------------- export ---------------- */
+
+  function exportAtlas() {
+    if (App.anims.length === 0) { toast("Create at least one animation first"); return; }
+    const cols = Math.max(...App.anims.map((a) => a.frames.length));
+    const rows = App.anims.length;
+    if (!rows) return;
+    let cellW = 1;
+    let cellH = 1;
+    for (const anim of App.anims) {
+      const sh = App.sheets[anim.sheet];
+      for (const fi of anim.frames) {
+        const b = sh.frames[fi];
+        if (b.w > cellW) cellW = b.w;
+        if (b.h > cellH) cellH = b.h;
+      }
+    }
+    const atlas = document.createElement("canvas");
+    atlas.width = cellW * cols;
+    atlas.height = cellH * rows;
+    const actx = atlas.getContext("2d");
+    const animations = {};
+    App.anims.forEach((anim, r) => {
+      const sh = App.sheets[anim.sheet];
+      anim.frames.forEach((fi, c) => {
+        const b = sh.frames[fi];
+        const ox = c * cellW + (cellW - b.w) / 2;
+        const oy = r * cellH + (cellH - b.h);
+        actx.drawImage(sh.img, b.x, b.y, b.w, b.h, ox, oy, b.w, b.h);
+      });
+      animations[anim.name] = {
+        start: r * cols, count: anim.frames.length,
+        fps: anim.fps, loop: true, form: anim.form,
+        render_height: Math.round(formHeight(anim.form)),
+      };
+    });
+    const meta = {
+      file: "atlas_export.png",
+      frame_w: cellW, frame_h: cellH,
+      cols, rows, frames: cols * rows,
+      animations,
+      render: {
+        normal_height: App.settings.normalHeight,
+        devil_scale: App.settings.devilScale,
+        note: "normal forms render at normal_height; devil/transformed forms at normal_height * devil_scale; bottom-center anchored",
+      },
+    };
+    const a1 = document.createElement("a");
+    a1.href = atlas.toDataURL("image/png");
+    a1.download = "atlas_export.png";
+    a1.click();
+    const a2 = document.createElement("a");
+    a2.href = "data:application/json;charset=utf-8," + encodeURIComponent(JSON.stringify(meta, null, 1));
+    a2.download = "atlas_export.json";
+    a2.click();
+    toast(`Exported ${cols * rows}-cell atlas + JSON (${App.anims.length} animations)`);
+  }
+
+  /* ---------------- ui wiring ---------------- */
+
+  $("fileInput").onchange = (e) => loadFiles(e.target.files);
+  $("btnLoad").onclick = () => $("fileInput").click();
+  $("btnSlice").onclick = sliceActiveSheet;
+  $("btnCreateAnim").onclick = createAnim;
+  $("btnExport").onclick = exportAtlas;
+  $("btnPlay").onclick = () => {
+    App.playing = !App.playing;
+    $("btnPlay").innerHTML = App.playing ? "&#9654; Play" : "&#10074;&#10074; Pause";
+  };
+  $("sliceMode").onchange = () => {
+    const grid = $("sliceMode").value === "grid";
+    document.querySelectorAll(".grid-only").forEach((n) => { n.style.display = grid ? "flex" : "none"; });
+  };
+  $("tolerance").oninput = (e) => { $("toleranceVal").textContent = e.target.value; };
+  $("fps").oninput = (e) => {
+    $("fpsVal").textContent = e.target.value;
+    if (App.anims[App.playAnim]) App.anims[App.playAnim].fps = parseInt(e.target.value, 10);
+  };
+  $("normalHeight").oninput = (e) => {
+    App.settings.normalHeight = parseInt(e.target.value, 10);
+    $("normalHeightVal").textContent = e.target.value;
+  };
+  $("devilScale").oninput = (e) => {
+    App.settings.devilScale = parseInt(e.target.value, 10) / 10;
+    $("devilScaleVal").textContent = App.settings.devilScale.toFixed(1) + "x";
+  };
+  sheetCanvas.addEventListener("click", (e) => {
+    const sheet = activeSheet();
+    if (!sheet) return;
+    const rect = sheetCanvas.getBoundingClientRect();
+    const x = (e.clientX - rect.left) * (sheetCanvas.width / rect.width);
+    const y = (e.clientY - rect.top) * (sheetCanvas.height / rect.height);
+    sheet.frames.forEach((f, i) => {
+      if (x >= f.x && x <= f.x + f.w && y >= f.y && y <= f.y + f.h) {
+        if (App.selection.has(i)) App.selection.delete(i);
+        else App.selection.add(i);
+      }
+    });
+    buildFrameStrip();
+    drawSheet();
+    updateStatus();
+  });
+  ["dragover", "drop"].forEach((evt) => {
+    $("sheetWrap").addEventListener(evt, (e) => {
+      e.preventDefault();
+      if (evt === "drop") loadFiles(e.dataTransfer.files);
+    });
+  });
+  window.addEventListener("keydown", (e) => {
+    if (e.key === " " && document.activeElement.tagName !== "INPUT") {
+      e.preventDefault();
+      $("btnPlay").click();
+    }
+  });
+
+  function updateStatus() {
+    const sheet = activeSheet();
+    $("stSheet").textContent = sheet ? sheet.name : "-";
+    $("stFrames").textContent = sheet ? sheet.frames.length : 0;
+    $("stSel").textContent = App.selection.size;
+    $("stAnims").textContent = App.anims.length;
+  }
+
+  /* ---------------- main loop ---------------- */
+
+  let last = 0;
+  function loop(t) {
+    const dt = Math.min(0.05, (t - last) / 1000 || 0);
+    last = t;
+    drawPreview(dt);
+    drawRoster();
+    requestAnimationFrame(loop);
+  }
+
+  for (const s of SAMPLES) loadSample(s);
+  drawSheet();
+  updateStatus();
+  renderAnimList();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

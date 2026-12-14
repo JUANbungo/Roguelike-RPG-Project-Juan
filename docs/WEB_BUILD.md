@@ -93,3 +93,23 @@ act/depth, HP, kills, rooms cleared. NEW RUN wipes it; CONTINUE restores it.
 - Keep `web/rules.js` DOM-free; add game-feel code to `web/game.js`.
 - The formula parser accepts both `STR/AGI/SPI/RES` and `Might/Agility/Spirit/Resolve` keys;
   unknown words (`Scaled`, `Damage`, `HP`, `Wave`) are ignored by design.
+
+## Sprite Animation Loader (SpriteAnimationLoader.html)
+
+Standalone offline tool (no game code, no dependencies) for preparing sprite
+sheets for the game. Rebuild with `python3 Tools/build_sprite_loader.py`
+(source: `web/loader/index.html`, bundled samples in `web/loader/samples/`).
+
+- **Load**: drop or open any PNG/JPG sheet; 3 example sheets are embedded.
+- **Slice**: auto-detect (corner background colors + connected components +
+  tight trim, rows sorted left-to-right) or uniform rows x cols grid.
+- **Animate**: multi-select frames -> create named animations (fps, form tag),
+  play/pause preview, roster strip for height checking.
+- **Height rules**: every `normal`-form animation renders at the same
+  Normal Height; `devil` / transformed forms render at Normal Height x Devil
+  Scale (bottom-center anchored, same rule as in-game `drawFrame`).
+- **Export**: `atlas_export.png` + `atlas_export.json` with
+  `frame_w/frame_h/cols/rows/frames` (same shape as `web/assets/atlas_meta.json`)
+  plus an `animations` map (`start/count/fps/loop/form/render_height`) and the
+  `render.normal_height` / `render.devil_scale` rules, ready to plug into the
+  game asset pipeline.
