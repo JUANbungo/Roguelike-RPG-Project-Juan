@@ -105,7 +105,7 @@
     background: #14161e;
     border: 1px solid var(--line);
     display: block;
-    width: 100%;
+    image-rendering: pixelated;
   }
   .playbar { display: flex; align-items: center; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
   #frameStrip {
@@ -136,7 +136,7 @@
     padding: 0 3px;
     border: 1px solid var(--line);
   }
-  .thumb canvas { display: block; }
+  .thumb canvas { display: block; image-rendering: pixelated; }
   .anim-item {
     padding: 6px 8px;
     border: 1px solid var(--line);
@@ -307,10 +307,12 @@
     playDir: 1,
     finished: false,
     onion: false,
+    rosterDirty: true,
     settings: { normalHeight: 96, devilScale: 1.6 },
   };
   let stripThumbs = [];
   let lastPlayingFrame = -1;
+  const markRosterDirty = () => { App.rosterDirty = true; };
 
   const $ = (id) => document.getElementById(id);
   const sheetCanvas = $("sheetCanvas");
@@ -540,6 +542,7 @@
     const sheet = activeSheet();
     sheetCanvas.width = sheet ? sheet.w : 300;
     sheetCanvas.height = sheet ? sheet.h : 120;
+    sctx.imageSmoothingEnabled = false;
     sctx.clearRect(0, 0, sheetCanvas.width, sheetCanvas.height);
     if (!sheet) {
       sctx.fillStyle = "#8a94a6";
@@ -607,7 +610,9 @@
       const scale = Math.min(1, 80 / Math.max(f.w, f.h));
       cv.width = Math.max(1, Math.round(f.w * scale));
       cv.height = Math.max(1, Math.round(f.h * scale));
-      cv.getContext("2d").drawImage(sheet.img, f.x, f.y, f.w, f.h, 0, 0, cv.width, cv.height);
+      const tctx = cv.getContext("2d");
+      tctx.imageSmoothingEnabled = false;
+      tctx.drawImage(sheet.img, f.x, f.y, f.w, f.h, 0, 0, cv.width, cv.height);
       cell.appendChild(badge);
       cell.appendChild(cv);
       cell.onclick = () => {
@@ -629,7 +634,12 @@
     }
     if (frameIdx >= 0 && stripThumbs[frameIdx]) {
       stripThumbs[frameIdx].classList.add("playing");
-      stripThumbs[frameIdx].scrollIntoView({ block: "nearest", inline: "nearest" });
+      const el = stripThumbs[frameIdx];
+      const strip = $("frameStrip");
+      const left = el.offsetLeft - strip.offsetLeft;
+      if (left < strip.scrollLeft + 8 || left + el.offsetWidth > strip.scrollLeft + strip.clientWidth - 8) {
+        strip.scrollLeft = left - strip.clientWidth / 2 + el.offsetWidth / 2;
+      }
     }
     lastPlayingFrame = frameIdx;
   }
@@ -656,6 +666,7 @@
   }
 
   function renderAnimList() {
+    markRosterDirty();
     const list = $("animList");
     list.textContent = "";
     App.anims.forEach((a, i) => {
@@ -753,11 +764,20 @@
     ctx.stroke();
   }
 
-  function drawFrameAt(ctx, sheet, box, cx, groundY, targetH) {
-    const scale = targetH / box.h;
-    const w = box.w * scale;
-    const h = box.h * scale;
-    ctx.drawImage(sheet.img, box.x, box.y, box.w, box.h, cx - w / 2, groundY - h, w, h);
+  function animScale(anim, sheet, targetH) {
+    let maxH = 1;
+    for (const fi of anim.frames) {
+      const b = sheet.frames[fi];
+      if (b && b.h > maxH) maxH = b.h;
+    }
+    return targetH / maxH;
+  }
+
+  function drawFrameScaled(ctx, sheet, box, scale, cx, groundY) {
+    const w = Math.round(box.w * scale);
+    const h = Math.round(box.h * scale);
+    ctx.drawImage(sheet.img, box.x, box.y, box.w, box.h,
+      Math.round(cx - w / 2), Math.round(groundY - h), w, h);
   }
 
   function drawPreview() {
@@ -766,6 +786,7 @@
     const w = previewCanvas.width;
     const h = previewCanvas.height;
     const groundY = h - 26;
+    pctx.imageSmoothingEnabled = false;
     pctx.clearRect(0, 0, w, h);
     drawGround(pctx, w, groundY);
     if (!anim || !sheet) {
@@ -785,12 +806,13 @@
     let targetH = formHeight(anim.form);
     const maxH = groundY - 10;
     if (targetH > maxH) targetH = maxH;
+    const scale = animScale(anim, sheet, targetH);
     if (App.onion && anim.frames.length > 1) {
       const prevIdx = (idx - 1 + anim.frames.length) % anim.frames.length;
       const prevBox = sheet.frames[anim.frames[prevIdx]];
       if (prevBox) {
         pctx.globalAlpha = 0.22;
-        drawFrameAt(pctx, sheet, prevBox, w / 2, groundY, targetH);
+        drawFrameScaled(pctx, sheet, prevBox, scale, w / 2, groundY);
         pctx.globalAlpha = 1;
       }
     }
@@ -798,7 +820,7 @@
     pctx.beginPath();
     pctx.ellipse(w / 2, groundY, targetH * 0.24, targetH * 0.06, 0, 0, Math.PI * 2);
     pctx.fill();
-    drawFrameAt(pctx, sheet, box, w / 2, groundY, targetH);
+    drawFrameScaled(pctx, sheet, box, scale, w / 2, groundY);
     pctx.fillStyle = "#45d9fa";
     pctx.font = "11px monospace";
     pctx.fillText(`${anim.name}  [${anim.form}]  ${idx + 1}/${anim.frames.length} @ ${anim.fps}fps`, 10, 16);
@@ -809,6 +831,7 @@
     const w = rosterCanvas.width;
     const h = rosterCanvas.height;
     const groundY = h - 20;
+    rctx.imageSmoothingEnabled = false;
     rctx.clearRect(0, 0, w, h);
     drawGround(rctx, w, groundY);
     let x = 24;
@@ -818,8 +841,9 @@
       const box = sheet && sheet.frames[anim.frames[0]];
       if (!box) continue;
       const targetH = Math.min(formHeight(anim.form), groundY - 8);
-      const drawW = box.w * targetH / box.h;
-      drawFrameAt(rctx, sheet, box, x + drawW / 2, groundY, targetH);
+      const scale = animScale(anim, sheet, targetH);
+      const drawW = Math.max(1, Math.round(box.w * scale));
+      drawFrameScaled(rctx, sheet, box, scale, x + drawW / 2, groundY);
       rctx.fillStyle = anim.form === "devil" ? "#b829e3" : "#27d99b";
       rctx.font = "9px monospace";
       rctx.fillText(anim.name, x, groundY + 13);
@@ -937,16 +961,18 @@
     $("fpsVal").textContent = e.target.value;
     if (App.anims[App.playAnim]) {
       App.anims[App.playAnim].fps = parseInt(e.target.value, 10);
-      renderAnimList();
     }
   };
+  $("fps").onchange = () => { renderAnimList(); };
   $("normalHeight").oninput = (e) => {
     App.settings.normalHeight = parseInt(e.target.value, 10);
     $("normalHeightVal").textContent = e.target.value;
+    markRosterDirty();
   };
   $("devilScale").oninput = (e) => {
     App.settings.devilScale = parseInt(e.target.value, 10) / 10;
     $("devilScaleVal").textContent = App.settings.devilScale.toFixed(1) + "x";
+    markRosterDirty();
   };
   sheetCanvas.addEventListener("click", (e) => {
     const sheet = activeSheet();
@@ -994,7 +1020,10 @@
     const anim = App.anims[App.playAnim];
     if (anim && App.playing && !App.finished) tickPlayback(dt, anim);
     drawPreview();
-    drawRoster();
+    if (App.rosterDirty) {
+      drawRoster();
+      App.rosterDirty = false;
+    }
     requestAnimationFrame(loop);
   }
 
