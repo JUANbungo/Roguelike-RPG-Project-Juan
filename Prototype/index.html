@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TIDES OF IRON &amp; SPIRIT — Web Prototype</title>
+<style>
+:root {
+  --bg: #0d0b10;
+  --panel: #17131d;
+  --panel2: #1f1926;
+  --ink: #d8d2c4;
+  --dim: #8f8878;
+  --blood: #a03c34;
+  --gold: #c9a35c;
+  --violet: #7b4fd1;
+  --ember: #d1702a;
+  --sea: #3f7f74;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: radial-gradient(ellipse at 50% -20%, #241c2e 0%, var(--bg) 60%);
+  color: var(--ink);
+  font-family: Georgia, 'Times New Roman', serif;
+  min-height: 100vh;
+}
+h1, h2, h3 { font-variant: small-caps; letter-spacing: 0.06em; color: var(--gold); }
+.page {
+  display: none;
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 28px 20px 60px;
+  animation: fadein .35s ease;
+}
+.page.active { display: block; }
+@keyframes fadein { from { opacity: 0; transform: translateY(6px);} to { opacity: 1; transform: none;} }
+.panel {
+  background: var(--panel);
+  border: 1px solid #2c2436;
+  border-radius: 10px;
+  padding: 16px 18px;
+  margin-bottom: 16px;
+}
+button {
+  font-family: inherit;
+  font-variant: small-caps;
+  letter-spacing: .05em;
+  background: var(--panel2);
+  color: var(--ink);
+  border: 1px solid #3a2f47;
+  border-radius: 6px;
+  padding: 8px 16px;
+  cursor: pointer;
+  font-size: 15px;
+}
+button:hover { border-color: var(--gold); color: var(--gold); }
+button.primary { background: var(--blood); border-color: #6e2822; color: #f4e8dc; }
+button.primary:hover { filter: brightness(1.15); }
+button:disabled { opacity: .4; cursor: not-allowed; }
+.statrow { display: flex; align-items: center; gap: 10px; margin: 8px 0; }
+.statrow .name { width: 170px; }
+.statrow .val { width: 150px; color: var(--gold); }
+.statrow small { color: var(--dim); }
+.bar { height: 10px; background: #241c2e; border-radius: 5px; overflow: hidden; }
+.bar > div { height: 100%; background: linear-gradient(90deg, var(--blood), var(--ember)); }
+#loading {
+  position: fixed; inset: 0; z-index: 50;
+  background: var(--bg);
+  display: none;
+  flex-direction: column; align-items: center; justify-content: center;
+  gap: 18px;
+}
+#loading.active { display: flex; }
+#loading .skull { font-size: 54px; animation: pulse 1.4s ease-in-out infinite; }
+@keyframes pulse { 0%,100% { opacity:.35 } 50% { opacity:1 } }
+select, input[type=range] { font-family: inherit; background: var(--panel2); color: var(--ink); border: 1px solid #3a2f47; border-radius: 6px; padding: 6px; }
+.tag { display:inline-block; padding: 2px 8px; border-radius: 4px; font-size: 12px; border:1px solid; }
+.tag.Native { color: #7fc79b; border-color:#2f5c43; }
+.tag.RegionalCousin { color: #9fb86a; border-color:#4d552f; }
+.tag.CrossDiscipline { color: var(--ember); border-color:#6b3d1d; }
+.tag.ForeignHeretical { color: #c663c6; border-color:#5d2f5d; }
+.status { display:inline-block; padding: 2px 8px; border-radius: 4px; font-size: 12px; margin-right: 4px; border:1px solid #3a2f47; }
+.status.Soaked { color:#6fb7d8; border-color:#2c5468; }
+.status.Shocked { color:#f2e27a; border-color:#7a7020; }
+.status.Cursed { color:#c663c6; border-color:#5d2f5d; }
+.status.Bleed { color:#d86f6f; border-color:#6e2c2c; }
+.status.Scorched { color:#e08a3a; border-color:#6e4620; }
+.status.Shorted { color:#9fb8d8; border-color:#46536b; }
+.muted { color: var(--dim); font-size: 13px; }
+.flex { display:flex; gap:16px; flex-wrap: wrap; }
+.flex > * { flex: 1 1 280px; }
+.warn { color: var(--violet); }
+.good { color: #7fc79b; }
+.hpbar .bar > div { background: linear-gradient(90deg,#6e2822,var(--blood)); }
+.log { max-height: 200px; overflow-y:auto; font-size: 13.5px; }
+.log div { padding: 3px 0; border-bottom: 1px dashed #2c2436; }
+.log .juan { color: var(--gold); font-style: italic; }
+.log .backlash { color: #c663c6; }
+.guidebox {
+  border: 1px solid #4a3358;
+  background: linear-gradient(180deg, #1c1424, #171020);
+  border-radius: 8px;
+  padding: 10px 14px;
+  margin-bottom: 16px;
+}
+.guidebox .who { color: var(--violet); font-variant: small-caps; letter-spacing: .08em; }
+.guidebox .line { margin-top: 4px; font-style: italic; }
+.guide-portrait {
+  float: left;
+  width: 58px; height: 58px;
+  object-fit: cover; object-position: top;
+  border: 1px solid #4a3358;
+  border-radius: 50%;
+  margin-right: 10px;
+  image-rendering: pixelated;
+}
+.banner {
+  position: relative;
+  height: 220px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid #3a2f47;
+  margin-bottom: 16px;
+}
+.banner img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.banner .title {
+  position: absolute; left: 16px; bottom: 12px;
+  background: rgba(13, 11, 16, .78);
+  border: 1px solid #4a3358;
+  border-radius: 6px;
+  padding: 8px 14px;
+}
+.thumbrow { display: flex; gap: 10px; flex-wrap: wrap; }
+.thumbrow figure { flex: 1 1 200px; margin: 0; }
+.thumbrow img {
+  width: 100%; height: 110px;
+  object-fit: cover;
+  border: 1px solid #3a2f47;
+  border-radius: 6px;
+  image-rendering: pixelated;
+  display: block;
+}
+.thumbrow figcaption { font-size: 12px; color: var(--dim); margin-top: 4px; }
+.intel { font-size: 13px; color: var(--dim); margin-top: 8px; }
+.intel b { color: var(--sea); }
+</style>
+</head>
+<body>
+
+<div id="loading">
+  <div class="skull">☠</div>
+  <h2 id="loading-title">The spirits are carrying you…</h2>
+  <div style="width:280px" class="bar"><div id="loading-fill" style="width:0%"></div></div>
+  <div class="muted" id="loading-tip"></div>
+</div>
+
+<div id="page-MainMenu" class="page active">
+  <div class="banner">
+    <img src="../Assets/Backgrounds/BG_MainMenu_StormyArchipelago.png" alt="Stormy Archipelago" onerror="this.parentElement.style.display='none'">
+    <div class="title"><h1 style="margin:0">Tides of Iron &amp; Spirit</h1></div>
+  </div>
+  <p class="muted" style="margin:0 0 24px">A dark-gothic tactical roguelike — web systems prototype v4. Live rules from the DataTables: 29 weapons, 6 skills, 15 foes (2 Act bosses), 14 artifacts, 6 roguelike rooms, and Master Juan Bungo's warnings.</p>
+  <div class="guidebox">
+    <img class="guide-portrait" src="../Assets/Portraits/T_NPC_JuanBungo_16Bit.png" alt="Juan Bungo" onerror="this.style.display='none'">
+    <span class="who">Master Juan Bungo</span>
+    <div class="line">“Come in from the monsoon, wanderer. The shrine is warm and the blood-altar is hungry.”</div>
+    <div style="clear:both"></div>
+  </div>
+  <button class="primary" onclick="travel('Shrine', 'the Shrine of First Ink')">Enter the Shrine</button>
+  <div class="panel" style="margin-top:24px">
+    <h3>Art Kit Preview — the sheets now shipping in this repo</h3>
+    <div class="thumbrow">
+      <figure><img src="../Assets/Tilesets/TS_Act1_SEA_ArchipelagoRuins.png" onerror="this.parentElement.style.display='none'" alt=""><figcaption>Act 1 — SEA Archipelago Ruins tileset</figcaption></figure>
+      <figure><img src="../Assets/Tilesets/TS_Act2_Clockwork_Fortress.png" onerror="this.parentElement.style.display='none'" alt=""><figcaption>Act 2 — Clockwork Star-Fort tileset</figcaption></figure>
+      <figure><img src="../Assets/UI/UI_DarkGothic_HUD_Sheet.png" onerror="this.parentElement.style.display='none'" alt=""><figcaption>Dark-Gothic HUD sheet</figcaption></figure>
+      <figure><img src="../Assets/Sprites/SS_Player_Core_80Frames.png" onerror="this.parentElement.style.display='none'" alt=""><figcaption>Player core sheet (80 frames)</figcaption></figure>
+    </div>
+  </div>
+</div>
+
+<div id="page-Shrine" class="page">
+  <div class="guidebox">
+    <img class="guide-portrait" src="../Assets/Portraits/T_NPC_JuanBungo_16Bit.png" alt="Juan Bungo" onerror="this.style.display='none'">
+    <span class="who">Master Juan Bungo</span>
+    <div class="line" id="guide-shrine">The altar waits.</div>
+    <div style="clear:both"></div>
+  </div>
+  <h1>The Shrine</h1>
+  <p class="muted">Pour points into blood, swiftness, spirit, and iron will. Above 50 the ancestors grow stingy.</p>
+  <div class="panel">
+    <div class="statrow"><span class="name">Blood (STR)</span><span class="val" id="v-STR"></span>
+      <button onclick="stat('STR',1)">+</button><button onclick="stat('STR',-1)">−</button><small id="s-STR"></small></div>
+    <div class="statrow"><span class="name">Swiftness (AGI)</span><span class="val" id="v-AGI"></span>
+      <button onclick="stat('AGI',1)">+</button><button onclick="stat('AGI',-1)">−</button><small id="s-AGI"></small></div>
+    <div class="statrow"><span class="name">Spirit (SPI)</span><span class="val" id="v-SPI"></span>
+      <button onclick="stat('SPI',1)">+</button><button onclick="stat('SPI',-1)">−</button><small id="s-SPI"></small></div>
+    <div class="statrow"><span class="name">Iron Will (RES)</span><span class="val" id="v-RES"></span>
+      <button onclick="stat('RES',1)">+</button><button onclick="stat('RES',-1)">−</button><small id="s-RES"></small></div>
+    <p id="unspent" style="margin-top:10px"></p>
+    <p id="path" style="margin-top:6px"></p>
+  </div>
+  <div class="panel">
+    <h3>Job Nodes</h3>
+    <p class="muted">Bind three tiers of one lineage to walk the Pure Path. Two lineages bound unlock the holstered blade — and cap you at 65.</p>
+    <div id="nodes"></div>
+  </div>
+  <button class="primary" onclick="travel('Combat', 'the Combat Arena')">Confirm Build — March to War</button>
+  <button onclick="showPage('MainMenu')">Return</button>
+</div>
+
+<div id="page-Combat" class="page">
+  <div class="guidebox">
+    <img class="guide-portrait" src="../Assets/Portraits/T_NPC_JuanBungo_16Bit.png" alt="Juan Bungo" onerror="this.style.display='none'">
+    <span class="who">Master Juan Bungo</span>
+    <div class="line" id="guide-combat">Mind your steel, wanderer.</div>
+    <div style="clear:both"></div>
+  </div>
+  <h1>Combat Arena <span class="muted" id="wave-label"></span></h1>
+  <div class="flex">
+    <div class="panel">
+      <h3>Your Build</h3>
+      <div id="build-summary" class="muted"></div>
+      <p>Max HP: <span id="maxhp" style="color:var(--gold)"></span></p>
+      <p>Current HP: <span id="curhp" style="color:var(--gold)"></span></p>
+      <div class="bar" style="margin-top:6px"><div id="hpfill" style="width:100%"></div></div>
+      <p class="muted" style="margin-top:8px">Turn: <span id="turncount" style="color:var(--gold)">0</span></p>
+    </div>
+    <div class="panel hpbar">
+      <h3 id="enemy-name">Enemy</h3>
+      <div class="bar"><div id="enemyfill" style="width:100%"></div></div>
+      <p class="muted" id="enemy-hpline" style="margin-top:6px"></p>
+      <p class="muted" id="enemy-status" style="margin-top:2px"></p>
+      <div class="intel" id="enemy-intel"></div>
+    </div>
+  </div>
+  <div class="panel">
+    <h3>Cast a Skill</h3>
+    <div class="flex" style="align-items:flex-end">
+      <div><div class="muted">Skill</div><select id="skill-sel"></select></div>
+      <div><div class="muted">Equipped Weapon</div><select id="weapon-sel"></select></div>
+      <div><div class="muted">Artifact</div><select id="artifact-sel"></select></div>
+      <div><div class="muted">Foe</div><select id="enemy-sel"></select></div>
+      <div><button class="primary" onclick="castSkill()">Cast</button></div>
+    </div>
+    <div id="affinity" style="margin-top:12px"></div>
+  </div>
+  <div class="panel">
+    <h3>Battle Log</h3>
+    <div class="log" id="log"></div>
+  </div>
+  <button onclick="travel('Shrine', 'the Shrine of First Ink')">Back to Shrine</button>
+</div>
+
+<script>
+"use strict";
+
+const INLINE_DATA = /*__INLINE_DATA__*/null;
+
+const LORE_TIPS = [
+  "Drench the foe, call the lightning, and let the curse finish the argument.",
+  "Foreign steel answering island arts offends the spirits — a quarter of castings bite back.",
+  "Above fifty points, every further offering buys less. Pour many rivers, not one flood.",
+  "The Iron Marshal fears the burn: scorch his vents, then let the blood run.",
+  "The Moon-Devourer drinks lightning from wet scales — shock her while she soaks.",
+];
+
+function scaledStat(s) { return s <= 50 ? s : 50 + Math.pow(s - 50, 0.78) * 2.2; }
+
+function affinity(skillTag, weaponTag) {
+  if (skillTag === weaponTag) return { tier: "Native", dmg: 1.0, cost: 1.0, cd: 0, thresholds: true, backlash: 0 };
+  const SEA = "Weapon.Type.SEA.";
+  const OCC = "Weapon.Type.Occidental.";
+  const skillSEA = skillTag.startsWith(SEA), weaponSEA = weaponTag.startsWith(SEA);
+  if (skillSEA !== weaponSEA) return { tier: "ForeignHeretical", dmg: 0.50, cost: 1.50, cd: 2, thresholds: false, backlash: 0.25 };
+  const parent = t => t.split(".").slice(0, 4).join(".");
+  if (parent(skillTag) === parent(weaponTag)) return { tier: "RegionalCousin", dmg: 0.85, cost: 1.15, cd: 0, thresholds: true, backlash: 0 };
+  return { tier: "CrossDiscipline", dmg: 0.65, cost: 1.30, cd: 1, thresholds: false, backlash: 0.05 };
+}
+
+const state = {
+  points: { STR: 10, AGI: 10, SPI: 10, RES: 10 },
+  unspent: 20,
+  nodes: {},
+  lineageOfNode: {},
+  hp: null,
+  wave: 1,
+  turn: 0,
+  turnsSinceWarning: 99,
+  lastWarnedForeignTag: null,
+  skills: [], weapons: [], enemies: [], artifacts: [], jobs: [], guide: [],
+  enemyRow: null,
+  enemyHP: 0, enemyMaxHP: 0, enemyStatuses: [],
+  artifactName: "",
+  foreignCasts: 0,
+};
+
+function cap() { return isHybrid() ? 65 : 80; }
+function isHybrid() { return new Set(Object.values(state.lineageOfNode)).size > 1; }
+function maxHP() { return Math.round(80 + scaledStat(state.points.RES) * 4); }
+
+function guideText(triggerID) {
+  const row = state.guide.find(g => g.Name === triggerID);
+  if (!row) return "";
+  const dt = row.DialogueText;
+  return typeof dt === "string" ? dt : (dt.CultureInvariantString || "");
+}
+
+function speak(triggerID, force) {
+  const el = document.getElementById(state.enemyRow ? "guide-combat" : "guide-shrine");
+  const other = document.getElementById(state.enemyRow ? "guide-shrine" : "guide-combat");
+  if (!el) return;
+  el.textContent = "“" + guideText(triggerID) + "”";
+  if (other) other.textContent = "…";
+}
+
+function warnForeignWeapon(weaponTag) {
+  if (state.enemyRow) {
+    if (state.turnsSinceWarning >= 3) {
+      state.turnsSinceWarning = 0;
+      state.lastWarnedForeignTag = weaponTag;
+      speak("WARNING_FOREIGN_WEAPON");
+    }
+  } else if (state.lastWarnedForeignTag !== weaponTag) {
+    state.lastWarnedForeignTag = weaponTag;
+    speak("WARNING_FOREIGN_WEAPON");
+  }
+}
+
+function artifactModifiers() {
+  const row = state.artifacts.find(a => a.Name === state.artifactName);
+  const mods = { backlashAdd: 0, potency: 1.0, foreignDmg: 0.0, backlashScale: 1.0, backlashLock: null, foreignStack: false };
+  if (!row) return mods;
+  const all = [row.ScalingFormula, row.ThresholdBonusEffect, row.CorruptedHybridEffect].join(" ");
+  const m = all.match(/BacklashAdd\s*=\s*(\d+)%/);
+  if (m) mods.backlashAdd = parseInt(m[1], 10) / 100;
+  const m2 = all.match(/BacklashSet\s*=\s*(\d+)%/);
+  if (m2) mods.backlashLock = parseInt(m2[1], 10) / 100;
+  const m3 = all.match(/PotencyBonus\s*=\s*(\d+)%/);
+  if (m3) mods.potency = 1 + parseInt(m3[1], 10) / 100;
+  const m4 = all.match(/HeresyDmg\s*=\s*\+(\d+)%/);
+  if (m4) mods.foreignDmg = parseInt(m4[1], 10) / 100;
+  const m5 = all.match(/(\d+)% MaxHP/);
+  if (row.Name === "A_Yant_BrokenYoke") mods.backlashScale = 0.5;
+  if (row.Name === "A_Babaylan_SplitMask") mods.backlashScale = 2.0;
+  if (row.Name === "A_Dalang_ShadowReel") mods.foreignStack = true;
+  if (row.Name === "A_Surveyor_HeresyCompass") mods.foreignDmg = 0.25;
+  return mods;
+}
+
+function enemyMaxHPFor(row) {
+  const m = (row.ScalingFormula || "").match(/HP\s*=\s*(\d+)/);
+  if (m) return parseInt(m[1], 10);
+  return 100;
+}
+
+const BOSS_RULES = {
+  E_Boss_Bakunawa: {
+    boss: true, immune: ["Bleed"], resist: ["Scorched"],
+    shockMultiplier: 2.0, note: "Immune to Bleed; resists Scorched; Shocked hits deal DOUBLE while Soaked.",
+  },
+  E_Boss_IronMarshal: {
+    boss: true, immune: [], resist: ["Shocked"],
+    bleedWhileScorched: 2.0, note: "Resists Shocked; while Scorched, Bleed deals DOUBLE. Soaked shorts his overwatch.",
+  },
+};
+
+function enemyRule(row) { return BOSS_RULES[row.Name] || { boss: false, immune: [], resist: [] }; }
+
+function showPage(id) {
+  document.querySelectorAll(".page").forEach(p => p.classList.remove("active"));
+  document.getElementById("page-" + id).classList.add("active");
+  if (id === "Shrine") renderShrine();
+  if (id === "Combat") renderCombat();
+}
+
+function travel(id, place) {
+  const overlay = document.getElementById("loading");
+  document.getElementById("loading-title").textContent = "Traveling to " + place;
+  document.getElementById("loading-tip").textContent = LORE_TIPS[Math.floor(Math.random() * LORE_TIPS.length)];
+  overlay.classList.add("active");
+  let p = 0;
+  const fill = document.getElementById("loading-fill");
+  const iv = setInterval(() => {
+    p = Math.min(100, p + 6 + Math.random() * 14);
+    fill.style.width = p + "%";
+    if (p >= 100) {
+      clearInterval(iv);
+      setTimeout(() => { overlay.classList.remove("active"); fill.style.width = "0%"; showPage(id); }, 250);
+    }
+  }, 60);
+}
+
+function stat(name, delta) {
+  if (delta > 0 && state.unspent < delta) return;
+  const next = state.points[name] + delta;
+  if (next < 10 || next > cap()) return;
+  state.points[name] = next;
+  state.unspent -= delta;
+  renderShrine();
+}
+
+function toggleNode(nodeName, lineage) {
+  if (state.nodes[nodeName]) { delete state.nodes[nodeName]; delete state.lineageOfNode[nodeName]; }
+  else { state.nodes[nodeName] = true; state.lineageOfNode[nodeName] = lineage; }
+  const wasHybrid = isHybrid();
+  if (isHybrid()) {
+    for (const k of ["STR","AGI","SPI","RES"]) {
+      if (state.points[k] > 65) { state.unspent += state.points[k] - 65; state.points[k] = 65; }
+    }
+  }
+  if (!wasHybrid && isHybrid()) speak("WARNING_HYBRID_CAP_REACHED");
+  renderShrine();
+}
+
+function renderShrine() {
+  for (const k of ["STR","AGI","SPI","RES"]) {
+    document.getElementById("v-" + k).textContent = state.points[k] + " → " + scaledStat(state.points[k]).toFixed(1) + " effective";
+    document.getElementById("s-" + k).textContent = state.points[k] > 50 ? "diminishing returns" : "";
+  }
+  document.getElementById("unspent").textContent = "Unspent offerings: " + state.unspent;
+  const path = document.getElementById("path");
+  if (isHybrid()) {
+    path.innerHTML = '<span class="warn">Wanderer’s Path — cap 65, second blade unlocked.</span>';
+  } else {
+    path.innerHTML = '<span class="good">Pure Bloodline — cap 80, +20% threshold potency.</span>';
+  }
+  const box = document.getElementById("nodes");
+  box.innerHTML = "";
+  for (const n of state.jobs) {
+    const on = !!state.nodes[n.Name];
+    const row = document.createElement("div");
+    row.className = "statrow";
+    row.innerHTML = '<span class="name">' + n.DisplayName + '</span>' +
+      '<span class="val muted">' + n.CountryOrFaction + " · " + n.Category + '</span>';
+    const btn = document.createElement("button");
+    btn.textContent = on ? "Sever" : "Bind";
+    btn.onclick = () => toggleNode(n.Name, n.CountryOrFaction);
+    row.appendChild(btn);
+    box.appendChild(row);
+  }
+}
+
+function renderCombat() {
+  if (state.hp === null) state.hp = maxHP();
+  document.getElementById("maxhp").textContent = maxHP();
+  updateHP();
+  const bs = document.getElementById("build-summary");
+  const lineages = [...new Set(Object.values(state.lineageOfNode))];
+  bs.textContent = "STR " + state.points.STR + " / AGI " + state.points.AGI + " / SPI " + state.points.SPI +
+    " / RES " + state.points.RES + " — " + (isHybrid() ? "Wanderer (65 cap): " + lineages.join(" + ") : "Pure: " + (lineages[0] || "unbound"));
+  fillSelect("skill-sel", state.skills.map(s => [s.Name, s.DisplayName + " (" + s.CountryOrFaction + ")"]));
+  fillSelect("weapon-sel", state.weapons.map(w => [w.Name, w.DisplayName + " (" + w.CountryOrFaction + ")"]));
+  fillSelect("artifact-sel", [["", "— none —"]].concat(state.artifacts.map(a => [a.Name, a.DisplayName])));
+  fillSelect("enemy-sel", state.enemies.map(e => [e.Name, e.DisplayName + (BOSS_RULES[e.Name] ? " ★BOSS" : "")]));
+  if (!state.enemyRow) setEnemy(state.enemies[0].Name);
+  else { document.getElementById("enemy-sel").value = state.enemyRow.Name; renderEnemy(); }
+}
+
+function fillSelect(id, pairs) {
+  const el = document.getElementById(id);
+  el.innerHTML = "";
+  for (const [v, label] of pairs) {
+    const o = document.createElement("option");
+    o.value = v; o.textContent = label;
+    el.appendChild(o);
+  }
+}
+
+function setEnemy(name) {
+  const row = state.enemies.find(e => e.Name === name);
+  if (!row) return;
+  state.enemyRow = row;
+  state.enemyMaxHP = enemyMaxHPFor(row);
+  state.enemyHP = state.enemyMaxHP;
+  state.enemyStatuses = [];
+  document.getElementById("enemy-sel").value = name;
+  renderEnemy();
+}
+
+function updateHP() {
+  const hpMax = maxHP();
+  const pct = Math.max(0, state.hp / hpMax) * 100;
+  document.getElementById("curhp").textContent = Math.round(state.hp);
+  document.getElementById("hpfill").style.width = pct + "%";
+}
+
+function renderEnemy() {
+  const rule = enemyRule(state.enemyRow);
+  document.getElementById("enemy-name").textContent = (rule.boss ? "★ Boss — " : "Enemy — ") + state.enemyRow.DisplayName;
+  document.getElementById("wave-label").textContent = "— Wave " + state.wave;
+  document.getElementById("enemy-hpline").textContent = "HP " + Math.max(0, Math.round(state.enemyHP)) + " / " + state.enemyMaxHP;
+  document.getElementById("enemy-status").innerHTML = "Statuses: " +
+    (state.enemyStatuses.length ? state.enemyStatuses.map(s => '<span class="status ' + s + '">' + s + '</span>').join("") : "none");
+  document.getElementById("enemyfill").style.width = Math.max(0, state.enemyHP / state.enemyMaxHP) * 100 + "%";
+  document.getElementById("enemy-intel").innerHTML =
+    "<b>" + state.enemyRow.DisplayName + "</b> — " + state.enemyRow.ThresholdBonusEffect +
+    (rule.note ? "<br><b>Sprite/Boss intel:</b> " + rule.note : "") +
+    "<br><i>" + state.enemyRow.LoreFlavor + "</i>";
+  document.getElementById("turncount").textContent = state.turn;
+}
+
+function logLine(text, cls) {
+  const log = document.getElementById("log");
+  const d = document.createElement("div");
+  if (cls) d.className = cls;
+  d.textContent = text;
+  log.prepend(d);
+}
+
+function applyStatus(status) {
+  if (!state.enemyStatuses.includes(status)) state.enemyStatuses.push(status);
+}
+
+function castSkill() {
+  const skill = state.skills.find(s => s.Name === document.getElementById("skill-sel").value);
+  const weapon = state.weapons.find(w => w.Name === document.getElementById("weapon-sel").value);
+  if (!skill || !weapon || !state.enemyRow) return;
+  const rule = enemyRule(state.enemyRow);
+  const a = affinity(skill.NativeWeaponTag, weapon.NativeWeaponTag);
+
+  state.artifactName = document.getElementById("artifact-sel").value;
+  const selMods = artifactModifiers();
+
+  if (a.tier === "ForeignHeretical") {
+    if (rule.boss) speak("WARNING_BOSS_HERESY");
+    warnForeignWeapon(weapon.NativeWeaponTag);
+  } else if (a.tier === "Native" && !state.enemyRow) {
+    state.lastWarnedForeignTag = null;
+  }
+
+  let dmgMult = a.dmg * selMods.potency;
+  if (a.tier === "ForeignHeretical" && selMods.foreignDmg) dmgMult += selMods.foreignDmg;
+  if (selMods.foreignStack && a.tier === "ForeignHeretical") dmgMult += 0.05 * state.foreignCasts;
+
+  const statKey = skill.PrimaryStat;
+  const base = (100 + scaledStat(state.points[statKey]) * 1.2 * (a.thresholds ? 1.0 : 0.0)) * (1 + state.wave * 0.04);
+  let dmg = Math.round(base * dmgMult);
+
+  const tag = skill.NativeWeaponTag + " " + weapon.NativeWeaponTag;
+  let comboBonus = 0;
+  const S = state.enemyStatuses;
+  const has = s => S.includes(s);
+
+  if (tag.includes("Crossbow") || tag.includes("Kris")) { applyStatus("Soaked"); }
+  if (tag.includes("Keris") || tag.includes("Staff") || tag.includes("Alchemical")) { if (has("Shocked")) comboBonus += 0.25; applyStatus("Cursed"); }
+  if (tag.includes("Blade") || tag.includes("Polearm") || tag.includes("Crossbow")) {
+    if (has("Soaked")) { applyStatus("Shocked"); comboBonus += (rule.shockMultiplier || 1) * 0.25; }
+    if (has("Cursed")) { applyStatus("Bleed"); comboBonus += 0.25; }
+  }
+  if (tag.includes("Firearm") || tag.includes("Alchemical") || tag.includes("Clockwork")) {
+    if (has("Soaked")) { applyStatus("Shorted"); logLine("Steam meets the wet shell — the foe's overwatch shorts out!", "juan"); }
+    else applyStatus("Scorched");
+  }
+
+  if (rule.immune.includes("Bleed") && S.includes("Bleed")) {
+    S.splice(S.indexOf("Bleed"), 1);
+    logLine("Abyssal scales refuse the bleed — Bakunawa is immune.", "juan");
+  }
+  dmg = Math.round(dmg * (1 + comboBonus));
+
+  state.enemyHP -= dmg;
+  logLine("You cast " + skill.DisplayName + " with " + weapon.DisplayName + " — " + dmg + " damage [" + a.tier + "]" +
+    (comboBonus ? " (combo +" + Math.round(comboBonus * 100) + "%)" : "") + ".");
+  if (a.tier === "ForeignHeretical") state.foreignCasts += 1;
+
+  const panel = document.getElementById("affinity");
+  panel.innerHTML = '<span class="tag ' + a.tier + '">' + a.tier + '</span> ' +
+    'Damage ×' + a.dmg + ' · Cost ×' + a.cost + ' · +' + a.cd + ' CD · thresholds ' +
+    (a.thresholds ? 'enabled' : 'disabled') + ' · backlash ' +
+    Math.round((((selMods.backlashLock !== null ? selMods.backlashLock : a.backlash) + selMods.backlashAdd)) * 100) + '%';
+
+  let backlashChance = a.backlash + selMods.backlashAdd;
+  if (selMods.backlashLock !== null) backlashChance = selMods.backlashLock;
+  if (backlashChance > 0 && Math.random() < backlashChance) {
+    let self = Math.max(1, Math.round(maxHP() * 0.12 * selMods.backlashScale));
+    state.hp = Math.max(1, state.hp - self);
+    logLine("BACKLASH! The pact sours — " + self + " self-damage. " + weapon.CorruptedHybridEffect, "backlash");
+    if (selMods.backlashScale < 1) { applyStatus("Cursed"); logLine("The broken yoke lashes the curse outward at your foe.", "juan"); }
+  }
+
+  if (state.enemyHP <= 0) {
+    logLine((rule.boss ? "THE BOSS FALLS. Act cleared — the survivors kneel." : "The " + state.enemyRow.DisplayName + " dissolves into river mist.") + " (Wave " + state.wave + ")", "juan");
+    state.wave += 1;
+    const next = state.enemies[(state.enemies.findIndex(e => e.Name === state.enemyRow.Name) + 1) % state.enemies.length];
+    setEnemy(next.Name);
+    updateHP();
+    renderEnemy();
+    return;
+  }
+
+  enemyRetaliates(rule);
+
+  state.turn += 1;
+  state.turnsSinceWarning += 1;
+  updateHP();
+  renderEnemy();
+}
+
+function enemyRetaliates(rule) {
+  const boss = rule.boss;
+  if (state.enemyStatuses.includes("Shorted")) {
+    logLine("The " + state.enemyRow.DisplayName + " spasms, vents hissing — no retaliation this turn.", "juan");
+    state.enemyStatuses.splice(state.enemyStatuses.indexOf("Shorted"), 1);
+    return;
+  }
+  let hit = (boss ? 18 : 8) + state.wave * 2 + (boss ? state.enemyMaxHP * 0.01 : 0);
+  hit *= 1 - Math.min(0.5, scaledStat(state.points.RES) * 0.004);
+  hit = Math.round(hit);
+  state.hp = Math.max(1, state.hp - hit);
+  logLine("The " + state.enemyRow.DisplayName + " strikes back for " + hit + ".");
+}
+
+async function loadData() {
+  if (INLINE_DATA) {
+    state.skills = INLINE_DATA.skills;
+    state.weapons = INLINE_DATA.weapons;
+    state.enemies = INLINE_DATA.enemies;
+    state.artifacts = INLINE_DATA.artifacts;
+    state.jobs = INLINE_DATA.jobs;
+    state.guide = INLINE_DATA.guide;
+  } else {
+    const files = [
+      ["../Data/DT_JobSkills.json", "skills"],
+      ["../Data/DT_Weapons.json", "weapons"],
+      ["../Data/DT_Enemies.json", "enemies"],
+      ["../Data/DT_Artifacts.json", "artifacts"],
+      ["../Data/DT_JobLineages.json", "jobs"],
+      ["../Data/DT_GuideDialogue.json", "guide"],
+    ];
+    for (const [path, key] of files) {
+      const res = await fetch(path);
+      state[key] = await res.json();
+    }
+  }
+  state.enemies = state.enemies.filter(e => e.Category === "Enemy");
+}
+
+document.getElementById("enemy-sel").addEventListener("change", e => setEnemy(e.target.value));
+
+loadData().then(() => showPage("MainMenu"));
+</script>
+</body>
+</html>

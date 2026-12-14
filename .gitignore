@@ -1,0 +1,7 @@
+__pycache__/
+
+# Godot 4 generated cache (never commit)
+.godot/
+
+# Godot editor backups
+*.tmp

@@ -1,0 +1,42 @@
+[
+  {
+    "TriggerID": "TUTORIAL_STEP_1",
+    "DialogueText": "Four rivers feed the shrine, wanderer: blood, swiftness, spirit, and iron will. Spend past fifty and the ancestors grow stingy with every further drop, so pour each river before the next, never all at once.",
+    "SkullStaffReaction": "Idle"
+  },
+  {
+    "TriggerID": "TUTORIAL_STEP_2",
+    "DialogueText": "A second blade sleeps in your shadow once you dare to mix bloodlines. Speak the word and your weapons trade places mid-breath; the holstered one does not tire, and neither should you.",
+    "SkullStaffReaction": "EmberGlow"
+  },
+  {
+    "TriggerID": "TUTORIAL_STEP_3",
+    "DialogueText": "The old kingdoms won with chains, not single blows: drench the foe until he is Soaked, call the lightning while he drips, then let the curse sink into his shivering bones. Bleed follows curse, always.",
+    "SkullStaffReaction": "EmberGlow"
+  },
+  {
+    "TriggerID": "TUTORIAL_STEP_4",
+    "DialogueText": "One bloodline honors the ancestors and climbs to eighty, each threshold burning a fifth brighter. Wander between bloodlines and the cap falls to sixty-five, yet your second hand wakes to hold a holstered steel.",
+    "SkullStaffReaction": "Idle"
+  },
+  {
+    "TriggerID": "TUTORIAL_STEP_5",
+    "DialogueText": "Never forget the oldest bargain: steel from foreign hands answering an archipelago skill offends the spirits. When you hear the staff begin to hum, step back, for a twelfth of your lifeblood is the toll of pride.",
+    "SkullStaffReaction": "VioletWarning"
+  },
+  {
+    "TriggerID": "WARNING_FOREIGN_WEAPON",
+    "DialogueText": "You point a clockwork toy or a frontier revolver at an archipelago art? A quarter of every casting, the pact sours, and the corruption twists your skill into something neither god nor guild will claim. The staff shows me the odds, wanderer, and they are not kind.",
+    "SkullStaffReaction": "VioletWarning"
+  },
+  {
+    "TriggerID": "PRAISE_PURE_LINEAGE",
+    "DialogueText": "Three tiers walked in a single bloodline, unswerving, like the mandirigma of old. The ancestors press their palms upon your shoulders: your ceiling rises to eighty, and every threshold answers a fifth harder.",
+    "SkullStaffReaction": "EmberGlow"
+  },
+  {
+    "TriggerID": "WARNING_ABANDONED_LINEAGE",
+    "DialogueText": "You tore every archipelago node from your soul and came to me still holding out your hand? A guide owes nothing to a wanderer with no homeland; walk on, and let the ironclads have you.",
+    "SkullStaffReaction": "VioletWarning"
+  }
+]

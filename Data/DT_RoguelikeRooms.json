@@ -1,0 +1,74 @@
+[
+  {
+    "Name": "RM_Act1_Combat_MonsoonDock",
+    "DisplayName": "Monsoon Dock Ambush",
+    "Biome": "Act1_SEA_Ruins",
+    "RoomType": "Combat",
+    "EnvironmentalHazard": "MonsoonWater",
+    "RoomSize": "5x4 tiles (32px grid)",
+    "EnemyWave": "Wave 1: 2x Aswang Stalker. Wave 2: 1x Aswang Stalker + 1x Mambabarang Hexer.",
+    "HazardEffect": "Standing water tiles apply Soaked on entry; every 2nd turn sheet lightning Shocks all Soaked units for 15% Spirit damage.",
+    "RewardTable": "1 ancient chest: SEA blade weapon drop + 1 Spirit Momentum vial.",
+    "LoreFlavor": "The dock remembers every storm; tonight it also remembers blood."
+  },
+  {
+    "Name": "RM_Act1_Shrine_BululAltar",
+    "DisplayName": "Bulul Lineage Altar",
+    "Biome": "Act1_SEA_Ruins",
+    "RoomType": "Shrine",
+    "EnvironmentalHazard": "None",
+    "RoomSize": "3x3 tiles (32px grid)",
+    "EnemyWave": "None. Master Juan Bungo (NPC_GUIDE_JuanBungo) spawns beside the carved Bulul altar.",
+    "HazardEffect": "Safe room: kneeling at the altar opens WBP_LineageShrineMain, restores 50% HP and refreshes all Spirit Momentum.",
+    "RewardTable": "Lineage node binding, stat allocation, one free Enhance reroll per act.",
+    "LoreFlavor": "Rice god, grandfather of wood: the offering is not grain tonight."
+  },
+  {
+    "Name": "RM_Act1_Boss_TidalMaw",
+    "DisplayName": "The Tidal Maw",
+    "Biome": "Act1_SEA_Ruins",
+    "RoomType": "Boss",
+    "EnvironmentalHazard": "MonsoonWater",
+    "RoomSize": "7x5 tiles (32px grid), central sunken tidepool arena",
+    "EnemyWave": "Boss: Bakunawa, the Moon-Devourer (E_Boss_Bakunawa), phase ladder Full Moon > Half Moon > New Moon.",
+    "HazardEffect": "Outer ring is Soaked tide: Shocked chains deal double inside it; Cursed tidepools heal the serpent after each moon phase devoured.",
+    "RewardTable": "Act 1 clear: 1 high-risk backlash artifact + SEA Enhance apex tier unlock.",
+    "LoreFlavor": "She swallowed the moon whole; the sea has not forgiven the sky since."
+  },
+  {
+    "Name": "RM_Act2_Combat_IronGallery",
+    "DisplayName": "Riveted Iron Gallery",
+    "Biome": "Act2_Clockwork_Fortress",
+    "RoomType": "Combat",
+    "EnvironmentalHazard": "SteamVent",
+    "RoomSize": "6x4 tiles (32px grid), brass pipe chokepoints",
+    "EnemyWave": "Wave 1: 2x Clockwork Templar Vanguard. Wave 2: 1x Clockwork Templar Vanguard + 1x Steam-Alchemist Field Adept.",
+    "HazardEffect": "Steam vents cycle every 3rd turn: venting tiles apply Scorched and build 10 Steam Heat per standing unit.",
+    "RewardTable": "Weapon rack: Occidental firearm drop + 1 Aether cartridge (reload-free cast).",
+    "LoreFlavor": "Every plate riveted by hands that never saw the islands they tax."
+  },
+  {
+    "Name": "RM_Act2_Elite_AetherVault",
+    "DisplayName": "The Aether Vault",
+    "Biome": "Act2_Clockwork_Fortress",
+    "RoomType": "Elite",
+    "EnvironmentalHazard": "AetherLeak",
+    "RoomSize": "5x5 tiles (32px grid), vault door locks until wave cleared",
+    "EnemyWave": "Elite: 1x White Sun Inquisitor + 1x Cog-Elephant War Engine. Reinforcement: 1x Outlaw Iron-Sight Preacher at 50% boss HP.",
+    "HazardEffect": "Blue aether leaks: standing in the glow applies Cursed and disables threshold bonuses for 1 turn; shocks chain through all aether-glazed units.",
+    "RewardTable": "Elite treasure: 1 backlash artifact + 2 relic consumables (antidote, shrine talisman).",
+    "LoreFlavor": "They lock the light away, as if light were the dangerous thing here."
+  },
+  {
+    "Name": "RM_Act2_Boss_BoilerHeart",
+    "DisplayName": "The Boiler Heart",
+    "Biome": "Act2_Clockwork_Fortress",
+    "RoomType": "Boss",
+    "EnvironmentalHazard": "SteamVent",
+    "RoomSize": "7x5 tiles (32px grid), boiler core pillars block line of sight",
+    "EnemyWave": "Boss: Iron Marshal Vossgrimm (E_Boss_IronMarshal), heat ladder Cold Iron > Walking Boiler > White Heat.",
+    "HazardEffect": "Steam vents add 5 Steam Heat per turn to the Marshal; above 85 Heat he vents fear shockwaves. Soaked tiles short his overwatch.",
+    "RewardTable": "Act 2 clear: Occidental Enhance apex tier unlock + master relic (skull staff shard).",
+    "LoreFlavor": "His heart is a piston; it has never once idled."
+  }
+]
