@@ -31,6 +31,9 @@ FOLDER_MAP = {
     "Sprites": DEST_ROOT + "/Sprites",
     "Icons": DEST_ROOT + "/UI/Icons",
     "Portraits": DEST_ROOT + "/UI/Portraits",
+    "Tilesets": DEST_ROOT + "/Environments",
+    "UI": DEST_ROOT + "/UI",
+    "Backgrounds": DEST_ROOT + "/UI/Backgrounds",
 }
 
 
