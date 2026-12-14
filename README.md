@@ -12,6 +12,8 @@ and frontier gunslingers against mandirigma, pendekar, nak muay, crossbowmen, an
 | `docs/CoreRules.md` | Attributes, diminishing returns, path rules, weapon affinity, elemental combo chain |
 | `docs/UCoreRPGAttributeSet.md` | GAS attribute set design: attribute list, tags, formulas, C++ header sketch |
 | `docs/GettingStarted.md` | How to run it: maps, widget blueprints, page navigation, loading screen |
+| `TidesOfIron_Prototype.html` | **Download and double-click** — self-contained browser prototype of the page flow and core rules (no install, no server) |
+| `Prototype/` | Served-mode prototype source (`index.html`) and the standalone build script |
 | `Data/DT_JobLineages.json` | Job1 / Job2 / Job3 / EnhanceUpgrade rows for all 8 lineages |
 | `Data/DT_JobSkills.json` | Combat skills per job tier (starting Job1 skill pack) |
 | `Data/DT_Weapons.json` | SEA and Occidental weapons with affinity tags and penalties |
@@ -39,3 +41,18 @@ unique `"Name"` key and the full column set: `DisplayName`, `CountryOrFaction`, 
 ## Status
 
 v0.1 design package. Implementation targets UE5.3+ with the Gameplay Ability System plugin.
+
+## Testing in a browser
+
+- **No setup:** download `TidesOfIron_Prototype.html` from the branch, double-click it. All
+  DataTable data is inlined; it implements the Main Menu → Shrine (stat allocation with the
+  `50 + (S-50)^0.78 * 2.2` diminishing returns, Pure 80 / Hybrid 65 caps) → loading screen →
+  Combat loop, evaluating weapon affinity and backlash rolls from the real tag rules.
+- **From source:** serve the repo root (`python3 -m http.server`) and open
+  `http://localhost:8000/Prototype/` — it reads the live `Data/*.json` tables. Regenerate the
+  standalone file after editing tables with `python3 Prototype/build_standalone.py`.
+- **The real UE5 build in a browser:** use Pixel Streaming (UE5 removed HTML5 builds). Enable the
+  **Pixel Streaming** plugin, launch the editor/packaged build with `-PixelStreamingIP=127.0.0.1
+  -PixelStreamingPort=8888` alongside a local signaling server from the *Pixel Streaming
+  Infrastructure* project, then open `http://localhost` in the browser. Local machine only —
+  do not expose the stream publicly without authentication.
