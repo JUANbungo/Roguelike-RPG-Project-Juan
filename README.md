@@ -17,8 +17,7 @@ and frontier gunslingers against mandirigma, pendekar, nak muay, crossbowmen, an
 | `docs/ArtStyle_HD2D_Guide.md` | Official art direction: master hex palette, PPU/outline standards, `M_Sprite_HD2D_Lit` setup, post-process lighting |
 | `docs/Roguelike_Dungeon_And_Tileset_Spec.md` | Act 1 / Act 2 biome tile specs, HUD affinity border mapping, main menu backdrop wiring |
 | `Data/DT_RoguelikeRooms.json` | 6 procedural roguelike rooms (Act 1 SEA Ruins + Act 2 Clockwork Fortress) with hazards, enemy waves, and rewards |
-| `Assets/Sprites/` | 16-bit source sprite sheets: player core/skills (80 frames each), Mandirigma full anim (128), playable races 8-dir, Juan Bungo, both Act bosses (48 each) |
-| `Assets/Portraits/` + `Assets/Icons/` | Juan Bungo 16-bit portrait and the 12 weapon/artifact UI icons |
+| `Assets/` | Source art (true PNG, magenta chroma-key): `Sprites/` (player, races, Juan Bungo, 2 Act bosses), `Icons/`, `Portraits/`, plus drop-in `Tilesets/`, `UI/`, `Backgrounds/` for the addon sheets — full manifest in `Assets/README.md` |
 | `TidesOfIron_Prototype.html` | **Download and double-click** — self-contained browser prototype of the page flow and core rules (no install, no server) |
 | `Prototype/` | Served-mode prototype source (`index.html`) and the standalone build script |
 | `Tools/import_tides_assets.py` | UE5 editor Python: bulk-imports `Assets/` art into `/Game/Tides` with crisp HD-2D settings (see `docs/GettingStarted.md` §1b) |
