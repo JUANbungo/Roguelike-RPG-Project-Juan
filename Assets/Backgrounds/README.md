@@ -6,4 +6,4 @@ The main menu vista is in, from the HD-2D ArtStyle Addon:
   foreground, ironclad warship silhouette under monsoon lightning.
 
 Bind to `Image_GothicBackdrop` inside `WBP_MainMenu`.
-Import with `Tools/import_tides_assets.py` — this folder imports to `/Game/Tides/UI/Backgrounds`.
+Godot 4 imports these automatically; crisp 16-bit texture settings land in the generated `.import` sidecars.

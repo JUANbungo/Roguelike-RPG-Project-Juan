@@ -1,9 +1,12 @@
 # TIDES OF IRON & SPIRIT
 
-A dark-gothic tactical roguelike RPG in Unreal Engine 5 (Gameplay Ability System).
+A dark-gothic tactical roguelike RPG built in **Godot 4**.
 Alternate 19th century: the kingdoms and spirit-realms of Southeast Asia stand against an
 industrial-gothic alliance of Europe and Frontier America — clockwork templars, steam-alchemists,
 and frontier gunslingers against mandirigma, pendekar, nak muay, crossbowmen, and bokator warriors.
+
+> **Engine switch:** the game moved from UE5 to Godot 4 — see `docs/GODOT_MIGRATION.md`.
+> The full UE5 C++ build is preserved under `archive/ue5/` as design reference.
 
 ## Repository layout
 
@@ -18,7 +21,14 @@ and frontier gunslingers against mandirigma, pendekar, nak muay, crossbowmen, an
 | `docs/Roguelike_Dungeon_And_Tileset_Spec.md` | Act 1 / Act 2 biome tile specs, HUD affinity border mapping, main menu backdrop wiring |
 | `docs/GDD_Core_And_Balancing.md` | Faction resources, stat thresholds, mismatch matrix, 20-state animation list |
 | `docs/UI_UMG_Architecture.md` | Controls map and WBP widget hierarchy |
-| `docs/ROADMAP.md` | P0→P2 plan to a full roguelike RPG (turn manager, GAS abilities, save system, dungeon generator) |
+| `docs/ROADMAP.md` | P0→P2 plan to a full roguelike RPG |
+| `docs/GODOT_MIGRATION.md` | **NEW** — why/how the engine switched from UE5 to Godot 4, structure map, fidelity checklist |
+| `project.godot` | **NEW** — Godot 4.3 project: input map (WASD/LMB/RMB/Q/1–9), 3 autoloads, GL Compatibility renderer |
+| `scripts/autoload/` | **NEW** — `data_tables.gd` (JSON loader), `rules.gd` (stat/affinity/combo/backlash engine), `game_state.gd` (state + save/load) |
+| `scripts/entities/` | **NEW** — `player.gd`, `enemy.gd` combat avatars (data-driven, telegraphed intents) |
+| `scripts/ui/` | **NEW** — main menu, Shrine planner, combat arena, Juan Bungo `GuideBox` |
+| `tests/test_rules.gd` | **NEW** — headless rules test: `godot --headless --script res://tests/test_rules.gd` |
+| `archive/ue5/` | **NEW** — frozen UE5 build (C++ module, .uproject, configs) kept as design reference |
 | `Source/.../TurnManagerComponent` | **NEW** — round/phase sequencer (`BeginCombat` / `AdvanceTurn` / `EndCombat`), broadcasts `OnPlayerTurnStarted` that drives the lineage dialogue throttle |
 | `Source/.../EnemyIntentComponent` | **NEW** — enemy AI scaffold: telegraphed intents, elemental status stacks, Soaked→Shocked→Cursed→Bleed combo chain, boss immunity list |
 | `Source/.../DungeonRunGenerator` | **NEW** — seeded run builder consuming `DT_RoguelikeRooms.json` (`FRoguelikeRoomRow`): Combat→Combat→Shrine/Elite→Boss per act |
@@ -35,7 +45,7 @@ and frontier gunslingers against mandirigma, pendekar, nak muay, crossbowmen, an
 | `Data/DT_Enemies.json` | Spirit-realm and industrial-gothic enemies, mini-bosses, boss, and the guide NPC Master Juan Bungo |
 | `Data/DT_TutorialDialogue.json` | Master Juan Bungo tutorial lines and Shrine warnings (TriggerID / DialogueText / SkullStaffReaction) |
 | `Data/DT_GuideDialogue.json` | UE5-importable guide dialogue table for `FGuideDialogueRow` (Name / DialogueText / DefaultReaction) — assign to `GuideDialogueTable` on the guide widget |
-| `Source/` | UE5 module `TidesOfIron`: `ULineagePlannerComponent`, `UCoreRPGAttributeSet`, `UCharacterAppearanceComponent`, `UTurnManagerComponent`, `UEnemyIntentComponent`, `UDungeonRunGenerator`, combat UI widgets, page navigation + loading screen, save system |
+| `Prototype/` + `TidesOfIron_Prototype.html` | Browser design-reference build (still works; the Godot build supersedes it) |
 
 ## DataTable JSON schema
 
