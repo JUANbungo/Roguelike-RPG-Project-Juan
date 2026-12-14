@@ -11,11 +11,13 @@ and frontier gunslingers against mandirigma, pendekar, nak muay, crossbowmen, an
 |---|---|
 | `docs/CoreRules.md` | Attributes, diminishing returns, path rules, weapon affinity, elemental combo chain |
 | `docs/UCoreRPGAttributeSet.md` | GAS attribute set design: attribute list, tags, formulas, C++ header sketch |
+| `docs/GettingStarted.md` | How to run it: maps, widget blueprints, page navigation, loading screen |
 | `Data/DT_JobLineages.json` | Job1 / Job2 / Job3 / EnhanceUpgrade rows for all 8 lineages |
 | `Data/DT_JobSkills.json` | Combat skills per job tier (starting Job1 skill pack) |
 | `Data/DT_Weapons.json` | SEA and Occidental weapons with affinity tags and penalties |
 | `Data/DT_Artifacts.json` | Relics keyed to the four attributes and the combo chain |
-| `Data/DT_Enemies.json` | Spirit-realm and industrial-gothic enemies, mini-bosses, boss |
+| `Data/DT_Enemies.json` | Spirit-realm and industrial-gothic enemies, mini-bosses, boss, and the guide NPC Master Juan Bungo |
+| `Data/DT_TutorialDialogue.json` | Master Juan Bungo tutorial lines and Shrine warnings (TriggerID / DialogueText / SkullStaffReaction) |
 | `Source/` | UE5 module `TidesOfIron`: `ULineagePlannerComponent`, `UCoreRPGAttributeSet`, combat UI widgets |
 
 ## DataTable JSON schema

@@ -1,0 +1,48 @@
+# Getting Started — Playable Pages & Loading
+
+Everything below is wired in C++; you only create empty maps and Widget Blueprints in the
+editor, then bind them by name.
+
+## 1. Build
+
+1. Open `TidesOfIron.uproject` (UE 5.3+). Right-click → **Generate Visual Studio project files**.
+2. Build the `TidesOfIronEditor` target (Development Editor).
+
+## 2. Create the three maps
+
+| Map | Contents |
+|---|---|
+| `L_MainMenu` | Empty. Level Blueprint `BeginPlay` → `Get Game Instance` → cast to `TidesGameInstance` → `ShowPage` with `MainMenu` (or leave empty: the GameInstance auto-shows `DefaultPageID` after every map load) |
+| `L_Shrine` | Place an **`AShrinePedestal`** (it carries the `ULineagePlannerComponent`). No level blueprint needed — the Shrine page finds the pedestal itself |
+| `L_CombatArena` | Player pawn + combat props. Level Blueprint `BeginPlay` → `ShowPage` `CombatHUD` |
+
+Set **Project Settings → Maps & Modes → Default GameInstance = `TidesGameInstance`**, and
+Editor/Game Startup Map = `L_MainMenu`.
+
+## 3. Create the Widget Blueprints
+
+Create these Widget Blueprints and assign them in the `TidesGameInstance` class defaults
+(select the class in Project Settings → Maps & Modes, or via a blueprint subclass):
+
+| GameInstance map key | Widget Blueprint | Parent class | Required named widgets (BindWidget) |
+|---|---|---|---|
+| `MainMenu` | `WBP_MainMenu` | `MainMenuWidget` | `Button_StartGame`, `Button_QuitGame` (optional: `Text_Title`) |
+| `Shrine` | `WBP_Shrine` | `ShrinePlannerWidget` | stat buttons `Button_MightPlus`/`Minus`, `Button_AgilityPlus`/`Minus`, `Button_SpiritPlus`/`Minus`, `Button_ResolvePlus`/`Minus`, `Button_ConfirmBuild`, `Button_BackToMenu`; texts `Text_UnspentPoints`, `Text_MightValue`, `Text_AgilityValue`, `Text_SpiritValue`, `Text_ResolveValue`, `Text_PathSummary` (all optional-bound) |
+| `CombatHUD` | `WBP_CombatHUD` | `CombatHUDWidget` | optional: `BacklashRisk` (BacklashRiskWidget), `EnemyIntent` (EnemyIntentStatusWidget) |
+| `Loading` | `WBP_LoadingScreen` | `LoadingScreenWidget` | optional: `ProgressBar_Loading`, `Text_LoadingTip`, `Text_TargetLevel`, `Image_Backdrop`, anim `Anim_LoadingPulse` |
+
+Also create `WBP_BacklashRisk` (parent `BacklashRiskWidget`: `ProgressBar_BacklashMeter`,
+`Text_BacklashPercent`, `Text_CorruptionStatus`) and `WBP_EnemyIntentStatus` (parent
+`EnemyIntentStatusWidget`) and embed them inside `WBP_CombatHUD` under those names.
+
+## 4. Play the loop
+
+1. **Main Menu** → Start → the **Shrine** page opens (pages are swapped by `TidesGameInstance::ShowPage`).
+2. On the Shrine: allocate STR/AGI/SPI/RES with the +/- buttons, toggle job nodes — the path
+   summary flips between Pure (cap 80) and Wanderer's Hybrid (cap 65).
+3. **Confirm Build** → `TravelToLevelWithLoading("L_CombatArena")` shows the loading screen;
+   it hides automatically on `PostLoadMapWithWorld`.
+4. In the arena, the **Combat HUD** page shows the Backlash risk meter and enemy intent panel.
+
+For custom pages, add any `PageID → Widget class` entry to `PageWidgetClasses` and call
+`ShowPage` from anywhere.

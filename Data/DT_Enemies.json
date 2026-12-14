@@ -166,5 +166,19 @@
     "CorruptedHybridEffect": "Overcorruption: if forced to wield a SEA relic, the rite inverts and he takes 12% MaxHP per turn.",
     "DrawbackOrCost": "The rite collapses if his cog-rosary is destroyed; drop chance from Phase 1 at 50% HP.",
     "LoreFlavor": "He burns the archipelago's gods and files the ash by parish."
+  },
+  {
+    "Name": "NPC_GUIDE_JuanBungo",
+    "DisplayName": "Master Juan Bungo",
+    "CountryOrFaction": "Philippines",
+    "Category": "Enemy",
+    "NativeWeaponTag": "Weapon.Type.SEA.Staff.SkullRelic",
+    "PrimaryStat": "SPI",
+    "ScalingFormula": "Tutorial Guide (Non-Combatant / Secret Boss: 40 + 2.0 * SPI)",
+    "StatThresholdReq": "SPI >= 50",
+    "ThresholdBonusEffect": "Unlocks Forbidden Hybrid Lore hints and reveals hidden Shrine blood-altars.",
+    "CorruptedHybridEffect": "When the player equips any Foreign weapon, Juan Bungo's skull staff flares violet and warns of exact Backlash %.",
+    "DrawbackOrCost": "Refuses to aid players who abandon all Southeast Asian lineage nodes.",
+    "LoreFlavor": "A black-hooded keeper of ancestral bone-lore who guides wanderers between spirit-steel and ironclad heresy."
   }
 ]
