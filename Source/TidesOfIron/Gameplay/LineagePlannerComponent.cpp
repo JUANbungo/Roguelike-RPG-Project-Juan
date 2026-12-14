@@ -201,3 +201,42 @@ void ULineagePlannerComponent::TogglePreviewJobNode(FName NodeID, FName LineageO
 
 	OnPreviewStateChanged.Broadcast(CurrentPreview);
 }
+
+FWeaponPenaltyModifiers ULineagePlannerComponent::EvaluateAndNotifyShrineCompatibility(
+	const FGameplayTag& NativeSkillWeaponTag,
+	const FGameplayTag& EquippedWeaponTag)
+{
+	const FWeaponPenaltyModifiers Modifiers = EvaluateWeaponCompatibility(NativeSkillWeaponTag, EquippedWeaponTag);
+
+	if (Modifiers.AffinityTier == EWeaponAffinityMatch::ForeignHeretical)
+	{
+		if (LastWarnedForeignWeaponTag != EquippedWeaponTag)
+		{
+			LastWarnedForeignWeaponTag = EquippedWeaponTag;
+			OnGuideDialogueTriggered.Broadcast(
+				FName("WARNING_FOREIGN_WEAPON"),
+				EGuideStaffReaction::VioletWarning,
+				EquippedWeaponTag
+			);
+		}
+	}
+	else if (Modifiers.AffinityTier == EWeaponAffinityMatch::Native)
+	{
+		// Reset warning cooldown once the player equips a native weapon again
+		LastWarnedForeignWeaponTag = FGameplayTag::EmptyTag;
+	}
+
+	return Modifiers;
+}
+
+void ULineagePlannerComponent::NotifyPureLineageCommitted(FName LineageOrigin)
+{
+	if (!CurrentPreview.bIsHybridPath && CurrentPreview.SelectedJobNodeIDs.Num() >= 3)
+	{
+		OnGuideDialogueTriggered.Broadcast(
+			FName("PRAISE_PURE_LINEAGE"),
+			EGuideStaffReaction::EmberGlow,
+			FGameplayTag::EmptyTag
+		);
+	}
+}

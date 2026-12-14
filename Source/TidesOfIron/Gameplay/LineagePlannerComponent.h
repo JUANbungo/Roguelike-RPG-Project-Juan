@@ -63,9 +63,24 @@ struct FBuildPreviewState
 	bool bIsHybridPath = false;
 };
 
+UENUM(BlueprintType)
+enum class EGuideStaffReaction : uint8
+{
+	Idle,
+	EmberGlow,
+	VioletWarning
+};
+
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnActiveWeaponSwapped, FGameplayTag, NewActiveWeaponTag, FGameplayTag, HolsteredWeaponTag);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnBacklashTriggered, float, SelfDamageDealt, FName, CorruptedEffectID);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnPreviewStateChanged, const FBuildPreviewState&, UpdatedPreview);
+
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_ThreeParams(
+	FOnGuideDialogueTriggered,
+	FName, TriggerID,
+	EGuideStaffReaction, StaffReaction,
+	FGameplayTag, OffendingWeaponTag
+);
 
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
 class TIDESOFIRON_API ULineagePlannerComponent : public UActorComponent
@@ -107,6 +122,17 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Lineage|Shrine")
 	void TogglePreviewJobNode(FName NodeID, FName LineageOrigin);
 
+	/** Evaluates weapon affinity and fires WARNING_FOREIGN_WEAPON to Master Juan Bungo when mismatched */
+	UFUNCTION(BlueprintCallable, Category = "Lineage|Guide")
+	FWeaponPenaltyModifiers EvaluateAndNotifyShrineCompatibility(
+		const FGameplayTag& NativeSkillWeaponTag,
+		const FGameplayTag& EquippedWeaponTag
+	);
+
+	/** Call when player commits 3+ consecutive tiers in one SEA lineage */
+	UFUNCTION(BlueprintCallable, Category = "Lineage|Guide")
+	void NotifyPureLineageCommitted(FName LineageOrigin);
+
 	UFUNCTION(BlueprintPure, Category = "Lineage|Weapons")
 	FGameplayTag GetActiveWeaponTag() const { return PrimaryWeaponTag; }
 
@@ -122,6 +148,9 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Lineage|Events")
 	FOnPreviewStateChanged OnPreviewStateChanged;
 
+	UPROPERTY(BlueprintAssignable, Category = "Lineage|Events")
+	FOnGuideDialogueTriggered OnGuideDialogueTriggered;
+
 protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Lineage|Weapons")
 	FGameplayTag PrimaryWeaponTag;
@@ -134,4 +163,8 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Lineage|Shrine")
 	TMap<FName, FName> NodeLineageOrigins;
+
+protected:
+	/** Prevents Master Juan Bungo from repeating the exact same warning back-to-back */
+	FGameplayTag LastWarnedForeignWeaponTag;
 };
