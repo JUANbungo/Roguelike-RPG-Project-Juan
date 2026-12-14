@@ -46,3 +46,17 @@ Also create `WBP_BacklashRisk` (parent `BacklashRiskWidget`: `ProgressBar_Backla
 
 For custom pages, add any `PageID → Widget class` entry to `PageWidgetClasses` and call
 `ShowPage` from anywhere.
+
+## 5. Master Juan Bungo guide portrait
+
+1. Create `WBP_GuideDialogue` (parent `GuideDialogueWidget`) with widgets `Image_JuanBungoPortrait`,
+   `Image_SkullStaffGlowOverlay`, `Border_SubtitleBox`, `RichText_GuideDialogue` (optional anim
+   `Anim_StaffPulse`), embed it in `WBP_Shrine` and the tutorial, and assign `GuideDialogueTable`
+   to the UE5 DataTable imported from `Data/DT_GuideDialogue.json` (row struct `FGuideDialogueRow`).
+2. In the Shrine widget graph, call `BindToLineagePlanner` with the pedestal's planner component.
+3. Set **Project Settings → GameUserSettings class = `TidesGameUserSettings`** so the subtitles
+   toggle (`bSubtitlesEnabled`) resolves; otherwise the widget defaults to showing subtitles.
+4. Runtime flow: equipping a Foreign/Heretical pairing through
+   `EvaluateAndNotifyShrineCompatibility` fires `OnGuideDialogueTriggered` (WARNING_FOREIGN_WEAPON,
+   violet staff glow, throttled per weapon); `NotifyPureLineageCommitted` fires PRAISE_PURE_LINEAGE
+   once 3+ nodes share one lineage and the path is still Pure.

@@ -122,12 +122,21 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Lineage|Shrine")
 	void TogglePreviewJobNode(FName NodeID, FName LineageOrigin);
 
-	/** Evaluates weapon affinity and fires WARNING_FOREIGN_WEAPON to Master Juan Bungo when mismatched */
+	/** Evaluates weapon affinity and triggers Juan Bungo's warning if cooldown/novelty rules allow */
 	UFUNCTION(BlueprintCallable, Category = "Lineage|Guide")
 	FWeaponPenaltyModifiers EvaluateAndNotifyShrineCompatibility(
 		const FGameplayTag& NativeSkillWeaponTag,
-		const FGameplayTag& EquippedWeaponTag
+		const FGameplayTag& EquippedWeaponTag,
+		bool bIsInCombat = false
 	);
+
+	/** Call at the start of each player turn in your TurnManager to tick down dialogue cooldowns */
+	UFUNCTION(BlueprintCallable, Category = "Lineage|Combat")
+	void AdvanceCombatTurn();
+
+	/** Resets combat turn counters at encounter start/end */
+	UFUNCTION(BlueprintCallable, Category = "Lineage|Combat")
+	void ResetCombatDialogueCooldown();
 
 	/** Call when player commits 3+ consecutive tiers in one SEA lineage */
 	UFUNCTION(BlueprintCallable, Category = "Lineage|Guide")
@@ -165,6 +174,14 @@ protected:
 	TMap<FName, FName> NodeLineageOrigins;
 
 protected:
-	/** Prevents Master Juan Bungo from repeating the exact same warning back-to-back */
+	/** Minimum combat turns required before Juan Bungo repeats a foreign weapon warning */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Lineage|Guide")
+	int32 WarningCooldownTurns = 3;
+
+	/** Tracks turns elapsed since last WARNING_FOREIGN_WEAPON broadcast (initialized >= cooldown so first swap fires) */
+	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "Lineage|Guide")
+	int32 TurnsSinceLastWarning = 99;
+
+	/** Tracks last warned foreign weapon tag for Shrine out-of-combat browsing */
 	FGameplayTag LastWarnedForeignWeaponTag;
 };

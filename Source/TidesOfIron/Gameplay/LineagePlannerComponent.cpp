@@ -204,15 +204,37 @@ void ULineagePlannerComponent::TogglePreviewJobNode(FName NodeID, FName LineageO
 
 FWeaponPenaltyModifiers ULineagePlannerComponent::EvaluateAndNotifyShrineCompatibility(
 	const FGameplayTag& NativeSkillWeaponTag,
-	const FGameplayTag& EquippedWeaponTag)
+	const FGameplayTag& EquippedWeaponTag,
+	bool bIsInCombat)
 {
 	const FWeaponPenaltyModifiers Modifiers = EvaluateWeaponCompatibility(NativeSkillWeaponTag, EquippedWeaponTag);
 
 	if (Modifiers.AffinityTier == EWeaponAffinityMatch::ForeignHeretical)
 	{
-		if (LastWarnedForeignWeaponTag != EquippedWeaponTag)
+		bool bShouldBroadcastWarning = false;
+
+		if (bIsInCombat)
 		{
-			LastWarnedForeignWeaponTag = EquippedWeaponTag;
+			// In combat: throttle by turn count regardless of which foreign weapon was swapped in
+			if (TurnsSinceLastWarning >= WarningCooldownTurns)
+			{
+				bShouldBroadcastWarning = true;
+				TurnsSinceLastWarning = 0;
+				LastWarnedForeignWeaponTag = EquippedWeaponTag;
+			}
+		}
+		else
+		{
+			// In Shrine preview: warn once per distinct foreign weapon tag tested
+			if (LastWarnedForeignWeaponTag != EquippedWeaponTag)
+			{
+				bShouldBroadcastWarning = true;
+				LastWarnedForeignWeaponTag = EquippedWeaponTag;
+			}
+		}
+
+		if (bShouldBroadcastWarning)
+		{
 			OnGuideDialogueTriggered.Broadcast(
 				FName("WARNING_FOREIGN_WEAPON"),
 				EGuideStaffReaction::VioletWarning,
@@ -220,9 +242,9 @@ FWeaponPenaltyModifiers ULineagePlannerComponent::EvaluateAndNotifyShrineCompati
 			);
 		}
 	}
-	else if (Modifiers.AffinityTier == EWeaponAffinityMatch::Native)
+	else if (!bIsInCombat && Modifiers.AffinityTier == EWeaponAffinityMatch::Native)
 	{
-		// Reset warning cooldown once the player equips a native weapon again
+		// In Shrine preview, returning to a native weapon resets tag memory so re-testing warns again
 		LastWarnedForeignWeaponTag = FGameplayTag::EmptyTag;
 	}
 
@@ -239,4 +261,15 @@ void ULineagePlannerComponent::NotifyPureLineageCommitted(FName LineageOrigin)
 			FGameplayTag::EmptyTag
 		);
 	}
+}
+
+void ULineagePlannerComponent::AdvanceCombatTurn()
+{
+	++TurnsSinceLastWarning;
+}
+
+void ULineagePlannerComponent::ResetCombatDialogueCooldown()
+{
+	TurnsSinceLastWarning = WarningCooldownTurns;
+	LastWarnedForeignWeaponTag = FGameplayTag::EmptyTag;
 }
