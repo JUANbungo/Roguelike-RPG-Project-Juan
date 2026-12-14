@@ -873,6 +873,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = TIDES;
       this.lastTime = 0;
       this.hotbarCooldowns = new Array(9).fill(0);
       this.comboTimer = null;
+      this.effects = [];
 
       const hotbar = el("hotbar");
       for (let slot = 0; slot < 9; slot += 1) {
@@ -926,6 +927,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = TIDES;
       this.waveRows = this.parseWaves(this.currentRoom.EnemyWave || "");
       el("next-room").style.display = "none";
       el("run-overlay").style.display = "none";
+      this.effects = [];
 
       this.player = {
         x: 150, y: H / 2, hp: State.playerHp, maxHp: State.maxPlayerHp,
@@ -987,6 +989,8 @@ if (typeof module !== "undefined" && module.exports) module.exports = TIDES;
 
     onEnemyDied(enemy) {
       State.killsThisRun += 1;
+      const occidental = ["Europe", "America"].includes(enemy.row.CountryOrFaction);
+      this.spawnPoof(enemy.x, enemy.y, occidental ? "138,148,166" : "184,41,227");
       this.enemies = this.enemies.filter((e) => e !== enemy);
       if (this.enemies.length === 0) {
         if (this.waveRows.length === 0) this.roomCleared();
@@ -1037,7 +1041,191 @@ if (typeof module !== "undefined" && module.exports) module.exports = TIDES;
     },
 
     onComboDetonated(enemy, bonus) {
+      if (this.player && enemy) this.spawnSkillVfx("burst", this.player, enemy);
+      if (enemy) this.spawnDamageText(enemy.x, enemy.y - 30, bonus, "#b829e3");
       this.onComboText(`DETONATION! +${Math.round(bonus)} dmg`);
+    },
+
+    /* ---------------- VFX system ---------------- */
+
+    vfxKind(status) {
+      return { Shocked: "bolt", Soaked: "splash", Cursed: "curse", Bleed: "slash", Scorched: "embers" }[status] || "burst";
+    },
+
+    spawnDamageText(x, y, amount, color) {
+      this.effects.push({ kind: "text", x, y, text: String(Math.round(amount)), color, t: 0, dur: 0.9 });
+    },
+
+    spawnPoof(x, y, color) {
+      const particles = [];
+      for (let i = 0; i < 12; i += 1) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 40 + Math.random() * 90;
+        particles.push({
+          x, y: y - 12,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 60,
+          size: 2 + Math.random() * 3,
+        });
+      }
+      this.effects.push({ kind: "poof", particles, color, t: 0, dur: 0.6 });
+    },
+
+    spawnSkillVfx(kind, from, target) {
+      const fx = { kind: kind === "splash" || kind === "embers" ? kind : (kind === "bolt" || kind === "curse" || kind === "slash" ? kind : "burst"), t: 0, x: target.x, y: target.y };
+      if (fx.kind === "bolt") {
+        fx.dur = 0.28;
+        fx.steps = [];
+        const n = 6;
+        const sy = from.y - 14;
+        const ty = target.y - 14;
+        for (let i = 0; i <= n; i += 1) {
+          const p = i / n;
+          fx.steps.push({
+            x: from.x + (target.x - from.x) * p,
+            y: sy + (ty - sy) * p + (i > 0 && i < n ? (Math.random() - 0.5) * 36 : 0),
+          });
+        }
+        fx.impact = { x: target.x, y: ty };
+      } else if (fx.kind === "splash") {
+        fx.dur = 0.7;
+        fx.particles = [];
+        for (let i = 0; i < 12; i += 1) {
+          fx.particles.push({
+            x: target.x, y: target.y - 14,
+            vx: (Math.random() - 0.5) * 140,
+            vy: -120 - Math.random() * 90,
+            size: 2 + Math.random() * 3,
+          });
+        }
+      } else if (fx.kind === "embers") {
+        fx.dur = 0.7;
+        fx.particles = [];
+        for (let i = 0; i < 14; i += 1) {
+          fx.particles.push({
+            x: target.x + (Math.random() - 0.5) * 30,
+            y: target.y - 8 - Math.random() * 20,
+            vx: (Math.random() - 0.5) * 30,
+            vy: -40 - Math.random() * 60,
+            size: 1.5 + Math.random() * 2.5,
+          });
+        }
+      } else if (fx.kind === "curse") {
+        fx.dur = 0.7;
+      } else if (fx.kind === "slash") {
+        fx.dur = 0.3;
+      } else {
+        fx.dur = 0.45;
+      }
+      this.effects.push(fx);
+    },
+
+    updateEffects(delta) {
+      for (const e of this.effects) {
+        e.t += delta;
+        if (e.kind === "text") {
+          e.y -= 20 * delta;
+        } else if (e.particles) {
+          for (const p of e.particles) {
+            if (e.kind === "splash") p.vy += 220 * delta;
+            else if (e.kind === "poof") p.vy += 160 * delta;
+            p.x += p.vx * delta;
+            p.y += p.vy * delta;
+          }
+        }
+      }
+      this.effects = this.effects.filter((e) => e.t < e.dur);
+    },
+
+    drawEffects(ctx) {
+      for (const e of this.effects) {
+        const alpha = Math.max(0, 1 - e.t / e.dur);
+        if (e.kind === "text") {
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = e.color;
+          ctx.font = "bold 14px monospace";
+          ctx.textAlign = "center";
+          ctx.fillText(e.text, e.x, e.y - 30);
+          ctx.textAlign = "left";
+          ctx.globalAlpha = 1;
+        } else if (e.kind === "melee") {
+          const base = Math.atan2(e.fy, e.fx);
+          const k = e.t / e.dur;
+          ctx.globalAlpha = alpha;
+          ctx.strokeStyle = "#27d99b";
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(e.x, e.y, 34, base - 0.7 + k * 0.6, base + 0.7 + k * 0.6);
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+        } else if (e.kind === "bolt") {
+          ctx.globalAlpha = alpha;
+          ctx.lineWidth = 5;
+          ctx.strokeStyle = "rgba(69,217,250,0.8)";
+          ctx.beginPath();
+          ctx.moveTo(e.steps[0].x, e.steps[0].y);
+          for (const s of e.steps) ctx.lineTo(s.x, s.y);
+          ctx.stroke();
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = "#ffffff";
+          ctx.stroke();
+          ctx.fillStyle = `rgba(255,255,255,${0.7 * alpha})`;
+          ctx.beginPath();
+          ctx.arc(e.impact.x, e.impact.y, 4 + 14 * alpha, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = 1;
+        } else if (e.kind === "curse") {
+          const p = e.t / e.dur;
+          ctx.globalAlpha = alpha;
+          ctx.strokeStyle = "#b829e3";
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(e.x, e.y - 14, 8 + p * 34, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.strokeStyle = "rgba(232,146,45,0.8)";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(e.x, e.y - 14, 4 + p * 20, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+        } else if (e.kind === "slash") {
+          ctx.globalAlpha = alpha;
+          ctx.strokeStyle = "#e52633";
+          ctx.lineWidth = 3;
+          for (const sign of [-1, 1]) {
+            ctx.beginPath();
+            ctx.moveTo(e.x - 18 * sign, e.y - 26);
+            ctx.lineTo(e.x + 18 * sign, e.y - 2);
+            ctx.stroke();
+          }
+          ctx.globalAlpha = 1;
+        } else if (e.kind === "burst") {
+          const p = e.t / e.dur;
+          ctx.globalAlpha = alpha;
+          ctx.strokeStyle = "#27d99b";
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(e.x, e.y - 14, 6 + p * 30, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = "#27d99b";
+          for (let i = 0; i < 8; i += 1) {
+            const angle = (Math.PI * 2 * i) / 8;
+            const r = 10 + p * 34;
+            ctx.fillRect(e.x + Math.cos(angle) * r - 2, e.y - 14 + Math.sin(angle) * r - 2, 4, 4);
+          }
+          ctx.globalAlpha = 1;
+        }
+        if (e.particles) {
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = e.kind === "splash" ? "#45d9fa"
+            : e.kind === "embers" ? "#ff6b3d"
+            : `rgb(${e.color})`;
+          for (const p of e.particles) {
+            ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+          }
+          ctx.globalAlpha = 1;
+        }
+      }
     },
 
     weaponPenalty() {
@@ -1069,6 +1257,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = TIDES;
       const dx = this.mouse.x - player.x;
       const dy = this.mouse.y - player.y;
       if (Math.hypot(dx, dy) > 1) player.facing = { x: dx / Math.hypot(dx, dy), y: dy / Math.hypot(dx, dy) };
+      this.effects.push({ kind: "melee", x: player.x, y: player.y, fx: player.facing.x, fy: player.facing.y, t: 0, dur: 0.18 });
 
       const element = elementFor(weaponRow);
       for (const enemy of this.enemies) {
@@ -1080,6 +1269,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = TIDES;
           (ex * player.facing.x + ey * player.facing.y) / (distance || 1))));
         if (angle > (PLAYER_ATTACK_ARC_DEG * Math.PI / 180) * 0.5) continue;
         enemy.takeDamage(damage, element);
+        this.spawnDamageText(enemy.x, enemy.y - 30, damage, isHeavy ? "#e8922d" : "#27d99b");
       }
 
       if (penalty.backlash_chance > 0) {
@@ -1110,6 +1300,8 @@ if (typeof module !== "undefined" && module.exports) module.exports = TIDES;
         const status = this.statusFromSkill(skill);
         const element = status === "Shocked" ? "Lightning" : "Physical";
         target.takeDamage(damage, element);
+        this.spawnSkillVfx(this.vfxKind(status), this.player, target);
+        this.spawnDamageText(target.x, target.y - 30, damage, "#45d9fa");
         if (status) target.applyStatus(status);
         State.referenceSkillTag = Data.weaponTag(skill);
         if (penalty.backlash_chance > 0) {
@@ -1178,6 +1370,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = TIDES;
       }
 
       for (const enemy of this.enemies) enemy.physics(delta);
+      this.updateEffects(delta);
 
       for (let slot = 0; slot < this.hotbarCooldowns.length; slot += 1) {
         if (this.hotbarCooldowns[slot] > 0) {
@@ -1265,6 +1458,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = TIDES;
       }
 
       for (const enemy of this.enemies) enemy.draw(ctx);
+      this.drawEffects(ctx);
     },
   };
 
