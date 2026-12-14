@@ -14,6 +14,8 @@ and frontier gunslingers against mandirigma, pendekar, nak muay, crossbowmen, an
 | `docs/GettingStarted.md` | How to run it: maps, widget blueprints, page navigation, loading screen |
 | `docs/UI_Blueprints.md` | Widget trees for the character creator and action combat HUD, plus the `IMC_TidesCombat` input checklist |
 | `docs/HD2D_Pipeline.md` | HD-2D / 16-bit 2.5D visual pipeline: Paper2D, crisp texture settings, sprite material, 8-directional flipbook rig |
+| `Assets/Sprites/` | 16-bit source sprite sheets: player core/skills (80 frames each), Mandirigma full anim (128), playable races 8-dir, Juan Bungo, both Act bosses (48 each) |
+| `Assets/Portraits/` + `Assets/Icons/` | Juan Bungo 16-bit portrait and the 12 weapon/artifact UI icons |
 | `TidesOfIron_Prototype.html` | **Download and double-click** — self-contained browser prototype of the page flow and core rules (no install, no server) |
 | `Prototype/` | Served-mode prototype source (`index.html`) and the standalone build script |
 | `Data/DT_JobLineages.json` | Job1 / Job2 / Job3 / EnhanceUpgrade rows for all 8 lineages |
