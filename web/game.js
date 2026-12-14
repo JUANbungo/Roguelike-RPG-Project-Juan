@@ -23,6 +23,15 @@
   const NORMAL_COOLDOWN = 0.45;
   const HEAVY_COOLDOWN = 1.3;
   const HEAVY_PLAYER_MULT = 2.2;
+  const BOSS_RANGED_INTERVAL = 3.2;
+  const BOSS_TRAP_INTERVAL = 4.6;
+  const BOSS_RANGED_WINDUP = 0.9;
+  const BOSS_RANGED_COOLDOWN = 1.6;
+  const TRAP_FUSE = 1.25;
+  const TRAP_RADIUS = 52;
+  const PROJECTILE_SPEED = 300;
+  const PROJECTILE_HIT_RADIUS = 20;
+  const VFX_ATLAS = { bolt: "vfx_bolt", splash: "vfx_splash", curse: "vfx_curse", slash: "vfx_blood", embers: "vfx_ember" };
 
   const { Rules, Data, State } = TIDES;
 
@@ -69,6 +78,21 @@
     ctx.ellipse(x, y, radius, radius * 0.3, 0, 0, Math.PI * 2);
     ctx.fillStyle = "rgba(0,0,0,0.35)";
     ctx.fill();
+  }
+
+  /* Draws the current sprite-sheet frame for a VFX kind; returns false when
+   * no atlas exists so callers can fall back to canvas-drawn effects. */
+  function drawVfxSprite(ctx, kind, x, y, progress) {
+    const key = VFX_ATLAS[kind];
+    if (!key) return false;
+    const meta = spriteMeta(key);
+    if (!meta || !Assets.images["atlas_" + key]) return false;
+    const frame = Math.min(meta.frames - 1, Math.floor(progress * meta.frames));
+    const scale = 110 / Math.max(meta.frame_w, meta.frame_h);
+    ctx.globalAlpha = Math.max(0, 1 - progress * 0.9);
+    drawFrame(ctx, key, frame, x, y - 10, scale, false, false);
+    ctx.globalAlpha = 1;
+    return true;
   }
 
   function el(id) { return document.getElementById(id); }
@@ -316,6 +340,14 @@
       this.spriteKey = this.isBoss
         ? (occidental ? "boss_knight" : "boss_anito")
         : (occidental ? "machine" : "spirit");
+      this.burrowed = this.isBoss && this.spriteKey === "boss_anito";
+      if (this.burrowed) {
+        this.x = 620;
+        this.y = 260;
+        this.state = "BURROWED";
+        this.trapTimer = 2.2;
+        this.rangedTimer = 3.0;
+      }
     }
 
     get isBoss() { return String(this.row.Name || "").startsWith("E_Boss"); }
@@ -345,7 +377,9 @@
 
     physics(delta) {
       if (this.isDead) return;
-      if (this.state === "WINDUP") {
+      if (this.burrowed) {
+        this.burrowedBrain(delta);
+      } else if (this.state === "WINDUP") {
         this.windupTimer -= delta;
         if (this.windupTimer <= 0) this.strike();
       } else if (this.state === "COOLDOWN") {
@@ -373,6 +407,31 @@
       }
     }
 
+    /* The Serpent Dragon never leaves the earth: it telegraphs trap eruptions
+     * around the player and fires ranged aether bolts from its buried maw. */
+    burrowedBrain(delta) {
+      if (this.state === "WINDUP") {
+        this.windupTimer -= delta;
+        if (this.windupTimer <= 0) this.strike();
+      } else if (this.state === "COOLDOWN") {
+        this.cooldownTimer -= delta;
+        if (this.cooldownTimer <= 0) this.state = "BURROWED";
+      } else {
+        this.rangedTimer -= delta;
+        this.trapTimer -= delta;
+        if (this.rangedTimer <= 0) {
+          this.rangedTimer = BOSS_RANGED_INTERVAL + Math.random() * 1.6;
+          this.state = "WINDUP";
+          this.nextHeavy = false;
+          this.windupTimer = BOSS_RANGED_WINDUP;
+          this.predicted = Math.round(this.baseDamage * 1.2 * (0.8 + Math.random() * 0.4));
+        } else if (this.trapTimer <= 0) {
+          this.trapTimer = BOSS_TRAP_INTERVAL + Math.random() * 2.0;
+          Arena.spawnTraps(this);
+        }
+      }
+    }
+
     beginWindup() {
       this.state = "WINDUP";
       this.nextHeavy = Math.random() < HEAVY_CHANCE;
@@ -382,6 +441,13 @@
     }
 
     strike() {
+      if (this.burrowed) {
+        Arena.enemyProjectile(this, this.predicted);
+        this.state = "COOLDOWN";
+        this.cooldownTimer = BOSS_RANGED_COOLDOWN;
+        this.predicted = Math.round(this.baseDamage);
+        return;
+      }
       Arena.player.takeDamage(this.predicted);
       this.state = "COOLDOWN";
       this.cooldownTimer = POST_ATTACK_COOLDOWN;
@@ -395,28 +461,35 @@
     draw(ctx) {
       if (this.isDead) return;
       const winding = this.state === "WINDUP";
-      const meta = spriteMeta(this.spriteKey) || { frames: 6, frame_h: 64 };
+      const meta = spriteMeta(this.spriteKey) || { frames: 6, frame_h: 64, cols: 6, rows: 1 };
       const scale = (this.isBoss ? 180 : 90) / meta.frame_h;
       const clock = Arena.animClock || 0;
-      const idleCount = Math.max(1, meta.frames - 2);
+      const cols = meta.cols || meta.frames;
+      const rows = meta.rows || 1;
+      const idleCount = rows >= 2 ? cols : Math.max(1, meta.frames - 2);
+      const windBase = rows >= 2 ? (rows - 1) * cols : idleCount;
       const frame = winding
-        ? idleCount + (Math.floor(clock * 8) % (meta.frames - idleCount))
+        ? windBase + (Math.floor(clock * 8) % Math.max(1, meta.frames - windBase))
         : Math.floor(clock * 6) % idleCount;
-      drawShadow(ctx, this.x, this.y + (this.isBoss ? 60 : 26), this.isBoss ? 34 : 18);
       const flip = !!(Arena.player && this.x > Arena.player.x);
-      const drawn = drawFrame(ctx, this.spriteKey, frame, this.x, this.y - 6,
-        scale, flip, winding);
-      if (!drawn) {
-        const occidental = ["Europe", "America"].includes(this.row.CountryOrFaction);
-        let color = occidental ? "#738cba" : "#b829e3";
-        if (winding) color = "#e5e0f2";
-        ctx.beginPath();
-        ctx.arc(this.x, this.y, this.isBoss ? 20 : 13, 0, Math.PI * 2);
-        ctx.fillStyle = color; ctx.fill();
-        ctx.strokeStyle = "rgba(0,0,0,0.4)"; ctx.lineWidth = 1.5; ctx.stroke();
+      if (this.burrowed) {
+        this.drawBuried(ctx, frame, scale, flip, winding, meta);
+      } else {
+        drawShadow(ctx, this.x, this.y + (this.isBoss ? 60 : 26), this.isBoss ? 34 : 18);
+        const drawn = drawFrame(ctx, this.spriteKey, frame, this.x, this.y - 6,
+          scale, flip, winding);
+        if (!drawn) {
+          const occidental = ["Europe", "America"].includes(this.row.CountryOrFaction);
+          let color = occidental ? "#738cba" : "#b829e3";
+          if (winding) color = "#e5e0f2";
+          ctx.beginPath();
+          ctx.arc(this.x, this.y, this.isBoss ? 20 : 13, 0, Math.PI * 2);
+          ctx.fillStyle = color; ctx.fill();
+          ctx.strokeStyle = "rgba(0,0,0,0.4)"; ctx.lineWidth = 1.5; ctx.stroke();
+        }
       }
       const width = this.isBoss ? 56 : 32;
-      const barY = this.y - (this.isBoss ? 88 : 44);
+      const barY = this.y - (this.isBoss ? 104 : 44);
       if (this.armor > 0) {
         ctx.fillStyle = "#599ef2";
         ctx.fillRect(this.x - width / 2, barY, width * (this.armor / this.maxArmor), 3);
@@ -431,6 +504,46 @@
       ctx.fillText(`${winding ? ">> " : ""}${this.predicted}`, this.x - 30, barY - 5);
       const status = this.statusText();
       if (status) { ctx.fillStyle = "#45d9fa"; ctx.font = "10px monospace"; ctx.fillText(status, this.x - 30, this.y + (this.isBoss ? 66 : 30)); }
+    }
+
+    /* Buried serpent: only the head/neck crest rises above the ground line,
+     * ringed by a churned dirt mound and drifting dust. */
+    drawBuried(ctx, frame, scale, flip, winding, meta) {
+      const height = meta.frame_h * scale;
+      const visible = height * 0.42;
+      drawShadow(ctx, this.x, this.y + 6, 46);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(this.x - (meta.frame_w * scale) / 2 - 4, this.y - visible - 6,
+        meta.frame_w * scale + 8, visible + 6);
+      ctx.clip();
+      const drawn = drawFrame(ctx, this.spriteKey, frame, this.x, this.y - 6, scale, flip, winding);
+      ctx.restore();
+      if (!drawn) {
+        ctx.beginPath();
+        ctx.arc(this.x, this.y - 20, 20, 0, Math.PI * 2);
+        ctx.fillStyle = winding ? "#e5e0f2" : "#27d99b";
+        ctx.fill();
+      }
+      ctx.fillStyle = "rgba(42,36,28,0.95)";
+      ctx.beginPath();
+      ctx.ellipse(this.x, this.y + 4, 78, 20, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "rgba(58,48,36,0.9)";
+      for (let i = -2; i <= 2; i += 1) {
+        const off = i * 26;
+        const h = 6 + Math.abs(i) * 3;
+        ctx.beginPath();
+        ctx.ellipse(this.x + off, this.y + 2 - h / 2, 16, h, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      const clock = Arena.animClock || 0;
+      ctx.fillStyle = `rgba(120,104,82,${0.25 + 0.15 * Math.sin(clock * 3)})`;
+      for (let i = 0; i < 5; i += 1) {
+        const px = this.x + Math.sin(clock * 1.4 + i * 2.2) * 60;
+        const py = this.y - 6 - ((clock * 26 + i * 31) % 34);
+        ctx.fillRect(px, py, 3, 3);
+      }
     }
   }
 
@@ -457,6 +570,8 @@
       this.hotbarCooldowns = new Array(9).fill(0);
       this.comboTimer = null;
       this.effects = [];
+      this.traps = [];
+      this.projectiles = [];
 
       const hotbar = el("hotbar");
       for (let slot = 0; slot < 9; slot += 1) {
@@ -512,6 +627,8 @@
       el("next-room").style.display = "none";
       el("run-overlay").style.display = "none";
       this.effects = [];
+      this.traps = [];
+      this.projectiles = [];
 
       this.player = {
         x: 150, y: H / 2, hp: State.playerHp, maxHp: State.maxPlayerHp,
@@ -571,6 +688,74 @@
         spawned += 1;
       }
       if (this.enemies.length === 0 && this.waveRows.length === 0) this.roomCleared();
+    },
+
+    /* ---------------- Burrowed boss hazards ---------------- */
+
+    spawnTraps(boss) {
+      const player = this.player;
+      if (!player || boss.isDead) return;
+      for (let i = 0; i < 3; i += 1) {
+        const angle = Math.random() * Math.PI * 2;
+        const lead = 55 + Math.random() * 80;
+        this.traps.push({
+          x: Math.max(40, Math.min(W - 40, player.x + Math.cos(angle) * lead)),
+          y: Math.max(60, Math.min(H - 40, player.y + Math.sin(angle) * lead)),
+          fuse: TRAP_FUSE,
+          radius: TRAP_RADIUS,
+          damage: Math.max(3, Math.round(boss.baseDamage * 0.9)),
+        });
+      }
+      this.onComboText("The earth trembles — anito traps erupt!");
+    },
+
+    updateTraps(delta) {
+      for (const trap of this.traps) {
+        trap.fuse -= delta;
+        if (trap.fuse <= 0) {
+          trap.done = true;
+          this.spawnSkillVfx("curse", null, { x: trap.x, y: trap.y });
+          if (this.player && Math.hypot(this.player.x - trap.x, this.player.y - trap.y) <= trap.radius) {
+            this.player.takeDamage(trap.damage);
+            this.spawnDamageText(this.player.x, this.player.y - 30, trap.damage, "#b829e3");
+          }
+        }
+      }
+      this.traps = this.traps.filter((t) => !t.done);
+    },
+
+    enemyProjectile(enemy, damage) {
+      const player = this.player;
+      if (!player) return;
+      const sx = enemy.x;
+      const sy = enemy.y - 40;
+      const dx = player.x - sx;
+      const dy = (player.y - 12) - sy;
+      const d = Math.hypot(dx, dy) || 1;
+      this.projectiles.push({
+        x: sx, y: sy,
+        vx: (dx / d) * PROJECTILE_SPEED,
+        vy: (dy / d) * PROJECTILE_SPEED,
+        damage, t: 0, dur: 2.4,
+      });
+      this.spawnSkillVfx("curse", null, { x: sx, y: sy + 30 });
+    },
+
+    updateProjectiles(delta) {
+      for (const p of this.projectiles) {
+        p.t += delta;
+        p.x += p.vx * delta;
+        p.y += p.vy * delta;
+        if (this.player
+          && Math.hypot(this.player.x - p.x, (this.player.y - 12) - p.y) <= PROJECTILE_HIT_RADIUS) {
+          p.t = p.dur;
+          this.player.takeDamage(p.damage);
+          this.spawnDamageText(this.player.x, this.player.y - 30, p.damage, "#45d9fa");
+          this.spawnSkillVfx("bolt", { x: p.x - p.vx * 0.06, y: p.y - p.vy * 0.06 }, { x: p.x, y: p.y });
+        }
+      }
+      this.projectiles = this.projectiles.filter((p) => p.t < p.dur
+        && p.x > -40 && p.x < W + 40 && p.y > -40 && p.y < H + 40);
     },
 
     onEnemyDied(enemy) {
@@ -760,31 +945,36 @@
           ctx.arc(e.impact.x, e.impact.y, 4 + 14 * alpha, 0, Math.PI * 2);
           ctx.fill();
           ctx.globalAlpha = 1;
+          drawVfxSprite(ctx, "bolt", e.impact.x, e.impact.y, e.t / e.dur);
         } else if (e.kind === "curse") {
-          const p = e.t / e.dur;
-          ctx.globalAlpha = alpha;
-          ctx.strokeStyle = "#b829e3";
-          ctx.lineWidth = 3;
-          ctx.beginPath();
-          ctx.arc(e.x, e.y - 14, 8 + p * 34, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.strokeStyle = "rgba(232,146,45,0.8)";
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.arc(e.x, e.y - 14, 4 + p * 20, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.globalAlpha = 1;
-        } else if (e.kind === "slash") {
-          ctx.globalAlpha = alpha;
-          ctx.strokeStyle = "#e52633";
-          ctx.lineWidth = 3;
-          for (const sign of [-1, 1]) {
+          if (!drawVfxSprite(ctx, "curse", e.x, e.y, e.t / e.dur)) {
+            const p = e.t / e.dur;
+            ctx.globalAlpha = alpha;
+            ctx.strokeStyle = "#b829e3";
+            ctx.lineWidth = 3;
             ctx.beginPath();
-            ctx.moveTo(e.x - 18 * sign, e.y - 26);
-            ctx.lineTo(e.x + 18 * sign, e.y - 2);
+            ctx.arc(e.x, e.y - 14, 8 + p * 34, 0, Math.PI * 2);
             ctx.stroke();
+            ctx.strokeStyle = "rgba(232,146,45,0.8)";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(e.x, e.y - 14, 4 + p * 20, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.globalAlpha = 1;
           }
-          ctx.globalAlpha = 1;
+        } else if (e.kind === "slash") {
+          if (!drawVfxSprite(ctx, "slash", e.x, e.y, e.t / e.dur)) {
+            ctx.globalAlpha = alpha;
+            ctx.strokeStyle = "#e52633";
+            ctx.lineWidth = 3;
+            for (const sign of [-1, 1]) {
+              ctx.beginPath();
+              ctx.moveTo(e.x - 18 * sign, e.y - 26);
+              ctx.lineTo(e.x + 18 * sign, e.y - 2);
+              ctx.stroke();
+            }
+            ctx.globalAlpha = 1;
+          }
         } else if (e.kind === "burst") {
           const p = e.t / e.dur;
           ctx.globalAlpha = alpha;
@@ -810,6 +1000,9 @@
             ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
           }
           ctx.globalAlpha = 1;
+        }
+        if (e.kind === "splash" || e.kind === "embers") {
+          drawVfxSprite(ctx, e.kind, e.x, e.y, e.t / e.dur);
         }
       }
     },
@@ -965,6 +1158,8 @@
       }
 
       for (const enemy of this.enemies) enemy.physics(delta);
+      this.updateTraps(delta);
+      this.updateProjectiles(delta);
       if (this.npc) {
         const npc = this.npc;
         if (npc.form === "transforming") {
@@ -1037,20 +1232,24 @@
       if (player) {
         drawShadow(ctx, player.x, player.y + 24, 18);
         const clock = player.animClock || 0;
-        const pmeta = spriteMeta("player") || { frames: 12, frame_h: 64 };
-        const legacy = pmeta.frames >= 12;
+        const pmeta = spriteMeta("player") || { frames: 12, frame_h: 64, cols: 4, rows: 3 };
+        const pf = pmeta.frames;
         let frame;
-        if (player.attackAnim > 0) {
-          frame = legacy ? 10 + (Math.floor(clock * 12) % 2)
-            : (pmeta.frames - 4) + (Math.floor(clock * 12) % 4);
-        } else if (player.moving) {
-          frame = legacy ? 4 + Math.floor(clock * 10) % 6
-            : 3 + Math.floor(clock * 8) % 4;
+        if (pf >= 15) {
+          if (player.attackAnim > 0) frame = 10 + Math.floor(clock * 14) % 5;
+          else if (player.moving) frame = 5 + Math.floor(clock * 10) % 5;
+          else frame = Math.floor(clock * 6) % 5;
+        } else if (pf >= 12) {
+          if (player.attackAnim > 0) frame = 10 + (Math.floor(clock * 12) % 2);
+          else if (player.moving) frame = 4 + Math.floor(clock * 10) % 6;
+          else frame = Math.floor(clock * 6) % 4;
         } else {
-          frame = Math.floor(clock * 6) % (legacy ? 4 : 3);
+          if (player.attackAnim > 0) frame = (pf - 4) + (Math.floor(clock * 12) % 4);
+          else if (player.moving) frame = 3 + Math.floor(clock * 8) % 4;
+          else frame = Math.floor(clock * 6) % 3;
         }
         const drawn = drawFrame(ctx, "player", frame, player.x, player.y - 8,
-          legacy ? 1.1 : 94 / pmeta.frame_h, player.facing.x < 0, false);
+          94 / pmeta.frame_h, player.facing.x < 0, false);
         if (!drawn) {
           ctx.beginPath();
           ctx.arc(player.x, player.y, 16, 0, Math.PI * 2);
@@ -1100,7 +1299,34 @@
         }
       }
 
+      for (const trap of this.traps) {
+        const p = 1 - trap.fuse / TRAP_FUSE;
+        const pulse = 0.5 + 0.5 * Math.sin(this.animClock * 10);
+        ctx.strokeStyle = `rgba(184,41,227,${0.35 + 0.45 * p})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(trap.x, trap.y, trap.radius * (0.5 + 0.5 * p), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = `rgba(184,41,227,${0.10 + 0.12 * pulse})`;
+        ctx.beginPath();
+        ctx.ellipse(trap.x, trap.y, trap.radius * 0.7, trap.radius * 0.3, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
       for (const enemy of this.enemies) enemy.draw(ctx);
+      for (const p of this.projectiles) {
+        ctx.fillStyle = "rgba(69,217,250,0.35)";
+        ctx.beginPath();
+        ctx.arc(p.x - p.vx * 0.02, p.y - p.vy * 0.02, 9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#45d9fa";
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "rgba(255,255,255,0.9)";
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
       this.drawEffects(ctx);
     },
   };

@@ -18,6 +18,8 @@ ASSET_FILES = [
     "atlas_boss_anito.png", "atlas_boss_knight.png", "atlas_spirit.png",
     "atlas_machine.png", "menu_bg.jpg", "portrait_juanbungo.jpg",
     "tile_act1.png", "tile_act2.png",
+    "atlas_vfx_bolt.png", "atlas_vfx_splash.png", "atlas_vfx_curse.png",
+    "atlas_vfx_blood.png", "atlas_vfx_ember.png",
 ]
 TABLE_FILES = {
     "job_lineages": "DT_JobLineages.json",
