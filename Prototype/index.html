@@ -105,6 +105,42 @@ select, input[type=range] { font-family: inherit; background: var(--panel2); col
 }
 .guidebox .who { color: var(--violet); font-variant: small-caps; letter-spacing: .08em; }
 .guidebox .line { margin-top: 4px; font-style: italic; }
+.guide-portrait {
+  float: left;
+  width: 58px; height: 58px;
+  object-fit: cover; object-position: top;
+  border: 1px solid #4a3358;
+  border-radius: 50%;
+  margin-right: 10px;
+  image-rendering: pixelated;
+}
+.banner {
+  position: relative;
+  height: 220px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid #3a2f47;
+  margin-bottom: 16px;
+}
+.banner img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.banner .title {
+  position: absolute; left: 16px; bottom: 12px;
+  background: rgba(13, 11, 16, .78);
+  border: 1px solid #4a3358;
+  border-radius: 6px;
+  padding: 8px 14px;
+}
+.thumbrow { display: flex; gap: 10px; flex-wrap: wrap; }
+.thumbrow figure { flex: 1 1 200px; margin: 0; }
+.thumbrow img {
+  width: 100%; height: 110px;
+  object-fit: cover;
+  border: 1px solid #3a2f47;
+  border-radius: 6px;
+  image-rendering: pixelated;
+  display: block;
+}
+.thumbrow figcaption { font-size: 12px; color: var(--dim); margin-top: 4px; }
 .intel { font-size: 13px; color: var(--dim); margin-top: 8px; }
 .intel b { color: var(--sea); }
 </style>
@@ -119,19 +155,35 @@ select, input[type=range] { font-family: inherit; background: var(--panel2); col
 </div>
 
 <div id="page-MainMenu" class="page active">
-  <h1>Tides of Iron &amp; Spirit</h1>
-  <p class="muted" style="margin:12px 0 24px">A dark-gothic tactical roguelike — web systems prototype v3. Live rules from the DataTables: 29 weapons, 6 skills, 15 foes (2 Act bosses), 14 artifacts, and Master Juan Bungo's warnings.</p>
-  <div class="panel">
-    <p style="color:var(--gold);font-style:italic">“Come in from the monsoon, wanderer. The shrine is warm and the blood-altar is hungry.”</p>
-    <p class="muted" style="margin-top:6px">— Master Juan Bungo, Keeper of Bone-Lore</p>
+  <div class="banner">
+    <img src="../Assets/Backgrounds/BG_MainMenu_StormyArchipelago.png" alt="Stormy Archipelago" onerror="this.parentElement.style.display='none'">
+    <div class="title"><h1 style="margin:0">Tides of Iron &amp; Spirit</h1></div>
+  </div>
+  <p class="muted" style="margin:0 0 24px">A dark-gothic tactical roguelike — web systems prototype v4. Live rules from the DataTables: 29 weapons, 6 skills, 15 foes (2 Act bosses), 14 artifacts, 6 roguelike rooms, and Master Juan Bungo's warnings.</p>
+  <div class="guidebox">
+    <img class="guide-portrait" src="../Assets/Portraits/T_NPC_JuanBungo_16Bit.png" alt="Juan Bungo" onerror="this.style.display='none'">
+    <span class="who">Master Juan Bungo</span>
+    <div class="line">“Come in from the monsoon, wanderer. The shrine is warm and the blood-altar is hungry.”</div>
+    <div style="clear:both"></div>
   </div>
   <button class="primary" onclick="travel('Shrine', 'the Shrine of First Ink')">Enter the Shrine</button>
+  <div class="panel" style="margin-top:24px">
+    <h3>Art Kit Preview — the sheets now shipping in this repo</h3>
+    <div class="thumbrow">
+      <figure><img src="../Assets/Tilesets/TS_Act1_SEA_ArchipelagoRuins.png" onerror="this.parentElement.style.display='none'" alt=""><figcaption>Act 1 — SEA Archipelago Ruins tileset</figcaption></figure>
+      <figure><img src="../Assets/Tilesets/TS_Act2_Clockwork_Fortress.png" onerror="this.parentElement.style.display='none'" alt=""><figcaption>Act 2 — Clockwork Star-Fort tileset</figcaption></figure>
+      <figure><img src="../Assets/UI/UI_DarkGothic_HUD_Sheet.png" onerror="this.parentElement.style.display='none'" alt=""><figcaption>Dark-Gothic HUD sheet</figcaption></figure>
+      <figure><img src="../Assets/Sprites/SS_Player_Core_80Frames.png" onerror="this.parentElement.style.display='none'" alt=""><figcaption>Player core sheet (80 frames)</figcaption></figure>
+    </div>
+  </div>
 </div>
 
 <div id="page-Shrine" class="page">
   <div class="guidebox">
+    <img class="guide-portrait" src="../Assets/Portraits/T_NPC_JuanBungo_16Bit.png" alt="Juan Bungo" onerror="this.style.display='none'">
     <span class="who">Master Juan Bungo</span>
     <div class="line" id="guide-shrine">The altar waits.</div>
+    <div style="clear:both"></div>
   </div>
   <h1>The Shrine</h1>
   <p class="muted">Pour points into blood, swiftness, spirit, and iron will. Above 50 the ancestors grow stingy.</p>
@@ -158,8 +210,10 @@ select, input[type=range] { font-family: inherit; background: var(--panel2); col
 
 <div id="page-Combat" class="page">
   <div class="guidebox">
+    <img class="guide-portrait" src="../Assets/Portraits/T_NPC_JuanBungo_16Bit.png" alt="Juan Bungo" onerror="this.style.display='none'">
     <span class="who">Master Juan Bungo</span>
     <div class="line" id="guide-combat">Mind your steel, wanderer.</div>
+    <div style="clear:both"></div>
   </div>
   <h1>Combat Arena <span class="muted" id="wave-label"></span></h1>
   <div class="flex">

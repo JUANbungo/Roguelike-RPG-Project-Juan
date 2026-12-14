@@ -36,14 +36,28 @@ Layer order on the pawn: `BaseBodySprite` → `HairLayerSprite` → `WeaponLayer
 |---|---|---|
 | `T_NPC_JuanBungo_16Bit.png` | 1752×2336 | Juan Bungo portrait for `WBP_GuidePortraitBox` → `Image_JuanBungoPortrait` |
 
-## Still expected (from the HD-2D ArtStyle Addon — not yet provided)
+## Tilesets → `/Game/Tides/Environments`
 
-| Target path | Role | Owner |
+| File | Size | Role |
 |---|---|---|
-| `Tilesets/TS_Act1_SEA_ArchipelagoRuins.png` | Act 1 mossy temple / dock / monsoon-water tileset | drop-in |
-| `Tilesets/TS_Act2_Clockwork_Fortress.png` | Act 2 riveted-iron / steam-vent tileset | drop-in |
-| `UI/UI_DarkGothic_HUD_Sheet.png` | Vital bars, 9-slot hotbar frames, backlash gauge, menu buttons | drop-in |
-| `Backgrounds/BG_MainMenu_StormyArchipelago.png` | Main menu 16:9 vista → `Image_GothicBackdrop` | drop-in |
+| `TS_Act1_SEA_ArchipelagoRuins.png` | 2720×1530 | Act 1 mossy temple stone, dock planks, monsoon-water tiles (Soaked hazard), Bulul altar props |
+| `TS_Act2_Clockwork_Fortress.png` | 2720×1530 | Act 2 riveted iron plates, steam vents (Scorched / Steam Heat), Aether vents (Shocked/Cursed) |
 
-The importer already covers `Tilesets/`, `UI/`, and `Backgrounds/` — drop the PNGs in
-and re-run the script. Specs: `docs/Roguelike_Dungeon_And_Tileset_Spec.md`.
+Room layouts these serve: `Data/DT_RoguelikeRooms.json` (6 rooms). Specs: `docs/Roguelike_Dungeon_And_Tileset_Spec.md`.
+
+## UI sheet → `/Game/Tides/UI`
+
+| File | Size | Role |
+|---|---|---|
+| `UI_DarkGothic_HUD_Sheet.png` | 2720×1530 | Vital bars (crimson/emerald/jade/brass), 9-slot affinity hotbar frames, skull backlash gauge, Juan Bungo dialogue box, minimap frame, menu buttons |
+
+## Backgrounds → `/Game/Tides/UI/Backgrounds`
+
+| File | Size | Role |
+|---|---|---|
+| `BG_MainMenu_StormyArchipelago.png` | 2720×1530 | Main menu 16:9 vista → `Image_GothicBackdrop` in `WBP_MainMenu` |
+
+## Asset inventory complete
+
+All 13 source sheets from the v4 pack and the HD-2D ArtStyle Addon are in place.
+Run `Tools/import_tides_assets.py` once — it covers all six folders.

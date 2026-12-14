@@ -16,6 +16,9 @@ and frontier gunslingers against mandirigma, pendekar, nak muay, crossbowmen, an
 | `docs/HD2D_Pipeline.md` | HD-2D / 16-bit 2.5D visual pipeline: Paper2D, crisp texture settings, sprite material, 8-directional flipbook rig |
 | `docs/ArtStyle_HD2D_Guide.md` | Official art direction: master hex palette, PPU/outline standards, `M_Sprite_HD2D_Lit` setup, post-process lighting |
 | `docs/Roguelike_Dungeon_And_Tileset_Spec.md` | Act 1 / Act 2 biome tile specs, HUD affinity border mapping, main menu backdrop wiring |
+| `docs/GDD_Core_And_Balancing.md` | Faction resources, stat thresholds, mismatch matrix, 20-state animation list |
+| `docs/UI_UMG_Architecture.md` | Controls map and WBP widget hierarchy |
+| `docs/ROADMAP.md` | P0→P2 plan to a full roguelike RPG (turn manager, GAS abilities, save system, dungeon generator) |
 | `Data/DT_RoguelikeRooms.json` | 6 procedural roguelike rooms (Act 1 SEA Ruins + Act 2 Clockwork Fortress) with hazards, enemy waves, and rewards |
 | `Assets/` | Source art (true PNG, magenta chroma-key): `Sprites/` (player, races, Juan Bungo, 2 Act bosses), `Icons/`, `Portraits/`, plus drop-in `Tilesets/`, `UI/`, `Backgrounds/` for the addon sheets — full manifest in `Assets/README.md` |
 | `TidesOfIron_Prototype.html` | **Download and double-click** — self-contained browser prototype of the page flow and core rules (no install, no server) |
