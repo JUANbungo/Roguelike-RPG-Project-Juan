@@ -12,7 +12,7 @@ import json
 import pathlib
 import sys
 
-from PIL import Image, ImageChops, ImageDraw, ImageFilter
+from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "web" / "assets"
@@ -89,6 +89,7 @@ def save_ground_tile(source, crop_xy, crop_size, out_size, out_name):
     bright = Image.merge("RGB", [noise.point(lambda v: max(0, v - 128))] * 3)
     dark = Image.merge("RGB", [noise.point(lambda v: max(0, 128 - v))] * 3)
     tile = ImageChops.add(ImageChops.subtract(base, dark), bright)
+    tile = ImageEnhance.Brightness(tile).enhance(1.30)
     path = OUT / out_name
     tile.save(path, optimize=True)
     print(f"  {out_name}: {out_size}x{out_size} avg={average} -> "

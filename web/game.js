@@ -310,7 +310,7 @@
       this.predicted = Math.round(this.baseDamage);
       this.statuses = {};
       this.decayTimer = STATUS_DECAY_INTERVAL;
-      this.x = 520 + Math.random() * 380;
+      this.x = 430 + Math.random() * 340;
       this.y = 60 + Math.random() * 420;
       const occidental = ["Europe", "America"].includes(row.CountryOrFaction);
       this.spriteKey = this.isBoss
@@ -396,7 +396,7 @@
       if (this.isDead) return;
       const winding = this.state === "WINDUP";
       const meta = spriteMeta(this.spriteKey) || { frames: 6, frame_h: 64 };
-      const scale = (this.isBoss ? 144 : 72) / meta.frame_h;
+      const scale = (this.isBoss ? 180 : 90) / meta.frame_h;
       const clock = Arena.animClock || 0;
       const idleCount = Math.max(1, meta.frames - 2);
       const frame = winding
@@ -1010,14 +1010,14 @@
         }
         ctx.fillStyle = this.patterns[groundKey];
         ctx.fillRect(0, 0, W, H);
-        ctx.fillStyle = "rgba(13,15,22,0.62)";
+        ctx.fillStyle = "rgba(13,15,22,0.30)";
         ctx.fillRect(0, 0, W, H);
-        ctx.fillStyle = clockwork ? "rgba(210,60,18,0.12)" : "rgba(18,110,135,0.12)";
+        ctx.fillStyle = clockwork ? "rgba(210,60,18,0.10)" : "rgba(18,110,135,0.10)";
         ctx.fillRect(0, 0, W, H);
         if (!this.vignette) {
-          this.vignette = ctx.createRadialGradient(W / 2, H / 2, 160, W / 2, H / 2, 640);
+          this.vignette = ctx.createRadialGradient(W / 2, H / 2, 220, W / 2, H / 2, 660);
           this.vignette.addColorStop(0, "rgba(0,0,0,0)");
-          this.vignette.addColorStop(1, "rgba(0,0,0,0.55)");
+          this.vignette.addColorStop(1, "rgba(0,0,0,0.40)");
         }
         ctx.fillStyle = this.vignette;
         ctx.fillRect(0, 0, W, H);
@@ -1050,7 +1050,7 @@
           frame = Math.floor(clock * 6) % (legacy ? 4 : 3);
         }
         const drawn = drawFrame(ctx, "player", frame, player.x, player.y - 8,
-          legacy ? 1.1 : 76 / pmeta.frame_h, player.facing.x < 0, false);
+          legacy ? 1.1 : 94 / pmeta.frame_h, player.facing.x < 0, false);
         if (!drawn) {
           ctx.beginPath();
           ctx.arc(player.x, player.y, 16, 0, Math.PI * 2);
@@ -1076,7 +1076,7 @@
         if (npc.form === "guide") {
           const gmeta = spriteMeta("guide") || { frames: 4, frame_h: 64 };
           const frame = Math.floor(clock * 4) % gmeta.frames;
-          drawFrame(ctx, "guide", frame, npc.x, npc.y - 8, 80 / gmeta.frame_h, false, false);
+          drawFrame(ctx, "guide", frame, npc.x, npc.y - 8, 98 / gmeta.frame_h, false, false);
           ctx.fillStyle = "#27d99b";
           ctx.fillText("Master Juan Bungo", npc.x - 52, npc.y - 52);
           if (this.player && Math.hypot(this.player.x - npc.x, this.player.y - npc.y) <= 110) {
@@ -1087,7 +1087,7 @@
           const wmeta = spriteMeta("wizard") || { frame_h: 64 };
           const frame = npc.form === "transforming" ? Math.min(4, Math.floor(npc.formT / 0.32)) : 4;
           const pulse = npc.form === "wizard" ? 1 + 0.035 * Math.sin(clock * 3) : 1;
-          drawFrame(ctx, "wizard", frame, npc.x, npc.y - 8, (92 / wmeta.frame_h) * pulse, false, false);
+          drawFrame(ctx, "wizard", frame, npc.x, npc.y - 8, (112 / wmeta.frame_h) * pulse, false, false);
           ctx.fillStyle = "#b829e3";
           ctx.fillText("Juan Bungo, the Hidden Wizard", npc.x - 84, npc.y - 58);
         }
