@@ -138,5 +138,61 @@
     "CorruptedHybridEffect": "Worn with SEA weapons: the saint spurs the wrong horse, swaps cost 12% MaxHP on Backlash rolls.",
     "DrawbackOrCost": "Jingle audible: enemies gain +10 initiative while worn in stealth maps.",
     "LoreFlavor": "She walked the salt flats barefoot and left these ringing behind."
+  },
+  {
+    "Name": "A_Babaylan_SplitMask",
+    "DisplayName": "Mask of the Divided Babaylan",
+    "CountryOrFaction": "Philippines",
+    "Category": "Artifact",
+    "NativeWeaponTag": "Weapon.Type.SEA.Staff.SkullRelic",
+    "PrimaryStat": "SPI",
+    "ScalingFormula": "PotencyBonus = 15% + Scaled(SPI) * 0.1%; BacklashAdd = 10% flat while worn",
+    "StatThresholdReq": "SPI >= 35",
+    "ThresholdBonusEffect": "Two faces, two pacts: threshold potency rises +15%, and once per combat a lethal hit is rerolled by the spirit face.",
+    "CorruptedHybridEffect": "Worn with Occidental weapons the faces quarrel: backlash chance climbs to 35% and on trigger the wrong face pays, doubling the 12% MaxHP self-damage.",
+    "DrawbackOrCost": "High-risk relic: the spirit face may refuse to reroll if the bearer has cursed an ally this combat.",
+    "LoreFlavor": "She split her face so her gods would stop arguing over her."
+  },
+  {
+    "Name": "A_Yant_BrokenYoke",
+    "DisplayName": "Pha Yant of the Broken Yoke",
+    "CountryOrFaction": "Thailand",
+    "Category": "Artifact",
+    "NativeWeaponTag": "Weapon.Type.SEA.Fist.KardChuek",
+    "PrimaryStat": "RES",
+    "ScalingFormula": "CurseAura = 4 + Scaled(RES) * 0.3 per turn, 1-tile radius; BacklashAdd = 15% flat while worn",
+    "StatThresholdReq": "RES >= 30",
+    "ThresholdBonusEffect": "The unbroken yoke shields: all backlash damage the bearer takes is converted into a Cursed aura lashed at every adjacent enemy instead.",
+    "CorruptedHybridEffect": "Worn with Occidental weapons the ink runs backwards: backlash converts to aura BUT the bearer still takes 6% MaxHP, and the aura also Curses allies in range.",
+    "DrawbackOrCost": "High-risk relic: the aura never distinguishes friend from foe.",
+    "LoreFlavor": "A monk tore the yoke in half to see what the ox would do."
+  },
+  {
+    "Name": "A_Dalang_ShadowReel",
+    "DisplayName": "Wayang Shadow-Reel",
+    "CountryOrFaction": "Indonesia",
+    "Category": "Artifact",
+    "NativeWeaponTag": "Weapon.Type.SEA.Polearm.Staff",
+    "PrimaryStat": "SPI",
+    "ScalingFormula": "MomentumGain = +1 Spirit Momentum per Foreign cast; BacklashAdd = 10% flat while worn",
+    "StatThresholdReq": "SPI >= 40",
+    "ThresholdBonusEffect": "Every Foreign/Heretical cast is applauded: +1 Spirit Momentum and +5% curse spread for the remainder of that combat.",
+    "CorruptedHybridEffect": "Worn with Occidental weapons the puppeteer collects: on the third backlash trigger, the shadow swaps places with the wielder for 3 turns, draining 12% MaxHP per turn.",
+    "DrawbackOrCost": "High-risk relic: while the shadow leads, no skills may be cast; only the reel's script is followed.",
+    "LoreFlavor": "The dalang stopped pretending he moved the puppets."
+  },
+  {
+    "Name": "A_Surveyor_HeresyCompass",
+    "DisplayName": "Frontier Heresy Compass",
+    "CountryOrFaction": "America",
+    "Category": "Artifact",
+    "NativeWeaponTag": "Weapon.Type.Occidental.Firearm.Revolver",
+    "PrimaryStat": "AGI",
+    "ScalingFormula": "HeresyDmg = +25% on Foreign/Heretical casts; BacklashSet = 40% while worn",
+    "StatThresholdReq": "AGI >= 30",
+    "ThresholdBonusEffect": "The needle always points at forbidden synergy: Foreign/Heretical casts deal +25% damage and never misfire on Soaked terrain.",
+    "CorruptedHybridEffect": "Worn with SEA skills the needle spins wild: backlash chance locks at 40%, each trigger applies Corrupted Hybrid to BOTH wielder and target for 12% MaxHP.",
+    "DrawbackOrCost": "High-risk relic: Native casts lose 10% damage; the needle sulks when pointed home.",
+    "LoreFlavor": "It points to gold, to guns, or to God, never all three."
   }
 ]

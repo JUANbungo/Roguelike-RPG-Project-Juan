@@ -446,5 +446,61 @@
     "CorruptedHybridEffect": "The devil takes his cut: opener shots on Foreign weapons cost 5% MaxHP.",
     "DrawbackOrCost": "Bonus scales down 20% for each SEA-tagged skill in the current loadout.",
     "LoreFlavor": "In the dust-devil's spin there is exactly one clean shot."
+  },
+  {
+    "Name": "PH_Mandirigma_Enh2",
+    "DisplayName": "Rajah Mandala Apotheosis",
+    "CountryOrFaction": "Philippines",
+    "Category": "EnhanceUpgrade",
+    "NativeWeaponTag": "Weapon.Type.SEA.Kampilan",
+    "PrimaryStat": "STR",
+    "ScalingFormula": "MandalaPulse = 20 + (Scaled(STR) - 50) * 0.5% AoE per blood-oath tier",
+    "StatThresholdReq": "STR >= 70 (pure) or STR >= 58 (hybrid)",
+    "ThresholdBonusEffect": "Blood-oath sigils orbit the wielder, cleaving adjacent tiles each turn; at 80 raw STR the mandala ignores 35% plate. Pure Path: +20% potency.",
+    "CorruptedHybridEffect": "With Occidental weapons the mandala drinks from the wielder: each pulse self-inflicts 12% MaxHP backlash damage and brands an adjacent ally Cursed.",
+    "DrawbackOrCost": "Seals one Job2 node permanently for the run; the mandala cannot be extinguished once lit.",
+    "LoreFlavor": "He swore the oath on nine suns and became the tenth."
+  },
+  {
+    "Name": "ID_Pendekar_Enh2",
+    "DisplayName": "Sanggabuana Pusaka Oath",
+    "CountryOrFaction": "Indonesia",
+    "Category": "EnhanceUpgrade",
+    "NativeWeaponTag": "Weapon.Type.SEA.Kris",
+    "PrimaryStat": "SPI",
+    "ScalingFormula": "PusakaWrath = 25 + Scaled(SPI) * 0.7; CurseStacks = 2 + floor(Scaled(SPI)/40)",
+    "StatThresholdReq": "SPI >= 65 (pure) or SPI >= 55 (hybrid)",
+    "ThresholdBonusEffect": "The heirloom keris wakes: its flame-shadow strikes twice and every Anito Curse applied spreads on kill. Pure Path: +20% potency.",
+    "CorruptedHybridEffect": "With Occidental weapons the pusaka demands tribute: 12% MaxHP backlash per awakening, and half of all curse damage rebounds onto the wielder's party.",
+    "DrawbackOrCost": "Once awakened, the keris cannot be holstered for the rest of combat.",
+    "LoreFlavor": "The blade bowed to no sultan; why should it bow to you?"
+  },
+  {
+    "Name": "TH_NakMuay_Enh2",
+    "DisplayName": "Sak Yant Yoke of the Tiger",
+    "CountryOrFaction": "Thailand",
+    "Category": "EnhanceUpgrade",
+    "NativeWeaponTag": "Weapon.Type.SEA.MuayBoran",
+    "PrimaryStat": "STR",
+    "ScalingFormula": "TigerGuard = 18% + Scaled(STR) * 0.2% mitigation; CounterDmg = 30% + Scaled(STR) * 0.4%",
+    "StatThresholdReq": "STR >= 60 (pure) or STR >= 52 (hybrid)",
+    "ThresholdBonusEffect": "Yant ink hardens into a tiger-spirit yoke: counters stagger chargers and each counter grants +1 Spirit Momentum. Pure Path: +20% potency.",
+    "CorruptedHybridEffect": "With Occidental weapons the yant ink smears: counters misfire and the wielder bleeds 12% MaxHP whenever Steam Heat exceeds 70.",
+    "DrawbackOrCost": "Blessing fades if the bearer strikes a downed foe; the monk's oath is binding.",
+    "LoreFlavor": "The tiger wears him now; the tattoo only borrows the skin."
+  },
+  {
+    "Name": "VN_CoLoa_Enh2",
+    "DisplayName": "Golden Turtle Covenant",
+    "CountryOrFaction": "Vietnam",
+    "Category": "EnhanceUpgrade",
+    "NativeWeaponTag": "Weapon.Type.SEA.Crossbow",
+    "PrimaryStat": "AGI",
+    "ScalingFormula": "TideVolley = 3 + floor((Scaled(AGI) - 50) / 15) bolts; VolleyDmg = 110% + Scaled(AGI) * 0.5%",
+    "StatThresholdReq": "AGI >= 65 (pure) or AGI >= 55 (hybrid)",
+    "ThresholdBonusEffect": "The Turtle God's claw strikes as a 4-bolt tide fan; all bolts count as Soaked for the combo chain. Pure Path: +20% potency.",
+    "CorruptedHybridEffect": "With Occidental firearms the covenant soured: the fan misfires into a 360-degree burst, dealing 12% MaxHP backlash and soaking the shooter.",
+    "DrawbackOrCost": "Covenant bolts must be forged from a submerged altar; regular quivers jam.",
+    "LoreFlavor": "The lake gave back the sword once; it does not give twice."
   }
 ]

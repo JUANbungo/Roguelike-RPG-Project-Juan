@@ -180,5 +180,33 @@
     "CorruptedHybridEffect": "When the player equips any Foreign weapon, Juan Bungo's skull staff flares violet and warns of exact Backlash %.",
     "DrawbackOrCost": "Refuses to aid players who abandon all Southeast Asian lineage nodes.",
     "LoreFlavor": "A black-hooded keeper of ancestral bone-lore who guides wanderers between spirit-steel and ironclad heresy."
+  },
+  {
+    "Name": "E_Boss_Bakunawa",
+    "DisplayName": "Bakunawa, the Moon-Devourer",
+    "CountryOrFaction": "Philippines",
+    "Category": "Enemy",
+    "NativeWeaponTag": "Weapon.Type.SEA.Staff.MoonCoil",
+    "PrimaryStat": "SPI",
+    "ScalingFormula": "HP = 950 + Wave * 60; DevourBeam = 40 + Scaled(SPI) * 1.2 (Ignores 50% Mitigation); TideSlam = 25 + Scaled(SPI) * 0.8",
+    "StatThresholdReq": "Boss: Tides of the First Act (phase ladder by HP: Full Moon > Half Moon > New Moon)",
+    "ThresholdBonusEffect": "Combo weakness: while Soaked, Shocked-chain damage is doubled and the Tidebound Maw opens for 1 turn (+100% crit taken). Resists Scorched; immune to Bleed (abyssal scales).",
+    "CorruptedHybridEffect": "Devouring a moon phase corrupts the tide: all Soaked tiles become Cursed tidepools that heal the serpent 3% MaxHP per turn.",
+    "DrawbackOrCost": "Exploit: bait DevourBeam onto Soaked terrain to self-Shock the serpent. 8-frame sprite anim notes: Idle f8 coil-breath @16fps; CoilWind f8 (2-frame violet flash on f6); MoonBite f8 (white fang flash f5); DevourBeam f8 (moon shatters f7); TideSlam f8 (spawns Soaked tiles f6); PhaseShift f8 (palette swap per moon phase); HitReact f4; Death f8 (dissolves into falling tide).",
+    "LoreFlavor": "Six moons hang in the sky; she keeps the other one as a grudge."
+  },
+  {
+    "Name": "E_Boss_IronMarshal",
+    "DisplayName": "Iron Marshal Vossgrimm",
+    "CountryOrFaction": "Europe",
+    "Category": "Enemy",
+    "NativeWeaponTag": "Weapon.Type.Occidental.Clockwork.Greatmace",
+    "PrimaryStat": "STR",
+    "ScalingFormula": "HP = 900 + Wave * 55; BoilerCharge = 30 + Scaled(STR) * 1.1; Overwatch Volley = 3 x (12 + Scaled(STR) * 0.4)",
+    "StatThresholdReq": "Boss: Ironclad of the First Act (heat ladder: Cold Iron > Walking Boiler > White Heat)",
+    "ThresholdBonusEffect": "Combo weakness: while Scorched, armor vents wrench open and Bleed sources deal double, bypassing plate. Resists Shocked; Soaked does not damage him but shorts his overwatch for 1 turn.",
+    "CorruptedHybridEffect": "At White Heat the boiler drinks Anito ghosts for fuel: each turn above 85 Steam Heat, he vents a 2-tile fear shockwave that Curses and staggers.",
+    "DrawbackOrCost": "Exploit: Soak him, then force Steam Heat past 70; the shorted vents lock his Overdrive. 8-frame sprite anim notes: Idle f8 piston-breath @16fps; March f8 (steam puff f4/f8); GreatmaceSwing f8 (impact shatter-frame f6); OverwatchVolley f8 (muzzle flash f3); VentRelease f8 (white heat glow ramps f1-f8); GhostVent f8 (wailing spirits f2-f5); HitReact f4 (sparks on armor); Death f8 (kneels, boiler burst f7, core clatters to ground f8).",
+    "LoreFlavor": "He drowned three islands for coal and slept better for it."
   }
 ]

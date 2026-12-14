@@ -47,5 +47,26 @@
       "CultureInvariantString": "Unbroken blood and unbroken steel. Your ancestors recognize their own—your threshold strikes now carry their full wrath."
     },
     "DefaultReaction": "EmberGlow"
+  },
+  {
+    "Name": "WARNING_HYBRID_CAP_REACHED",
+    "DialogueText": {
+      "CultureInvariantString": "Two bloodlines in one body is a heavy debt, wanderer. Neither blood nor swiftness will climb past sixty-five—spend the rest, or the spirits will spend it for you."
+    },
+    "DefaultReaction": "VioletWarning"
+  },
+  {
+    "Name": "WARNING_BACKLASH_ARTIFACT",
+    "DialogueText": {
+      "CultureInvariantString": "That relic you cradle has teeth on the inside. It will bite your own ribs when the spirits disagree—keep iron will close, and know exactly what you fed it."
+    },
+    "DefaultReaction": "VioletWarning"
+  },
+  {
+    "Name": "WARNING_BOSS_HERESY",
+    "DialogueText": {
+      "CultureInvariantString": "You march to the great door with a stranger's steel in an ancestral rite. The old powers see that mismatch before you do—so should you, or the backlash will introduce itself first."
+    },
+    "DefaultReaction": "VioletWarning"
   }
 ]

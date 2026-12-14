@@ -29,12 +29,23 @@ enum class ESpriteAnimState : uint8
 	Idle,
 	Walk,
 	Run,
+	Dodge,
 	AttackLight,
 	AttackHeavy,
 	SkillCast,
 	HitReact,
 	Death,
-	Victory
+	Victory,
+	WeaponSwap,
+	ParryDeflect,
+	Skill_HanumanLeap,
+	Skill_RapidVolley,
+	Skill_TotemSummon,
+	Skill_SakYantBuff,
+	BacklashMisfire,
+	JumpFallLand,
+	ShrineKneel,
+	UltimateFinisher
 };
 
 USTRUCT(BlueprintType)

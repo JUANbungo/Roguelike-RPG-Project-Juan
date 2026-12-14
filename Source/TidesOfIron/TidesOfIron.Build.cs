@@ -13,10 +13,13 @@ public class TidesOfIron : ModuleRules
 			"Engine",
 			"InputCore",
 			"GameplayAbilities",
+			"GameplayTasks",
 			"GameplayTags",
 			"UMG",
 			"EnhancedInput",
-			"Paper2D"
+			"Paper2D",
+			"Json",
+			"JsonUtilities"
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[]
