@@ -152,6 +152,8 @@
   .anim-item .form-tag { cursor: pointer; text-decoration: underline dotted; }
   .form-tag.form-devil { color: var(--violet); }
   .form-tag.form-normal { color: var(--jade); }
+  .form-tag.form-left { color: var(--amber); }
+  .form-tag.form-right { color: var(--glint); }
   #toast {
     position: fixed;
     bottom: 14px;
@@ -493,7 +495,21 @@
     return /devil|demon|dragon|boss|monster/i.test(sheetName) ? "devil" : "normal";
   }
 
+  function guessFacing(sheet, frameIdxs) {
+    let sum = 0;
+    let n = 0;
+    for (const fi of frameIdxs) {
+      const b = sheet.frames[fi];
+      if (!b) continue;
+      sum += b.x + b.w / 2;
+      n += 1;
+    }
+    if (n === 0) return "right";
+    return (sum / n) < sheet.w / 2 ? "left" : "right";
+  }
+
   function autoCreateRowAnims(sheetIdx, perRow) {
+    const sheet = App.sheets[sheetIdx];
     let start = 0;
     perRow.forEach((count, r) => {
       if (count === 0) return;
@@ -505,7 +521,8 @@
         sheet: sheetIdx,
         frames,
         fps: 8,
-        form: guessRowForm(App.sheets[sheetIdx].name),
+        form: guessRowForm(sheet.name),
+        facing: guessFacing(sheet, frames),
       });
     });
     if (App.anims.length > 0) App.playAnim = App.anims.length - 1;
@@ -655,6 +672,7 @@
     App.anims.push({
       name, form: $("animForm").value, sheet: App.active, frames,
       fps: parseInt($("fps").value, 10) || 8,
+      facing: guessFacing(sheet, frames),
     });
     $("animName").value = "";
     App.playAnim = App.anims.length - 1;
@@ -683,7 +701,17 @@
         a.form = a.form === "devil" ? "normal" : "devil";
         renderAnimList();
       };
+      const dir = document.createElement("span");
+      dir.className = "form-tag " + (a.facing === "left" ? "form-left" : "form-right");
+      dir.textContent = a.facing === "left" ? "\u25c0 L" : "R \u25b6";
+      dir.title = "Click to flip facing direction";
+      dir.onclick = (e) => {
+        e.stopPropagation();
+        a.facing = a.facing === "left" ? "right" : "left";
+        renderAnimList();
+      };
       item.appendChild(left);
+      item.appendChild(dir);
       item.appendChild(right);
       item.onclick = () => { App.playAnim = i; App.playT = 0; App.finished = false; renderAnimList(); };
       item.oncontextmenu = (e) => {
@@ -773,11 +801,20 @@
     return targetH / maxH;
   }
 
-  function drawFrameScaled(ctx, sheet, box, scale, cx, groundY) {
+  function drawFrameScaled(ctx, sheet, box, scale, cx, groundY, flip) {
     const w = Math.round(box.w * scale);
     const h = Math.round(box.h * scale);
-    ctx.drawImage(sheet.img, box.x, box.y, box.w, box.h,
-      Math.round(cx - w / 2), Math.round(groundY - h), w, h);
+    const dx = Math.round(cx - w / 2);
+    const dy = Math.round(groundY - h);
+    if (flip) {
+      ctx.save();
+      ctx.translate(dx + w, dy);
+      ctx.scale(-1, 1);
+      ctx.drawImage(sheet.img, box.x, box.y, box.w, box.h, 0, 0, w, h);
+      ctx.restore();
+    } else {
+      ctx.drawImage(sheet.img, box.x, box.y, box.w, box.h, dx, dy, w, h);
+    }
   }
 
   function drawPreview() {
@@ -807,12 +844,13 @@
     const maxH = groundY - 10;
     if (targetH > maxH) targetH = maxH;
     const scale = animScale(anim, sheet, targetH);
+    const flip = anim.facing === "left";
     if (App.onion && anim.frames.length > 1) {
       const prevIdx = (idx - 1 + anim.frames.length) % anim.frames.length;
       const prevBox = sheet.frames[anim.frames[prevIdx]];
       if (prevBox) {
         pctx.globalAlpha = 0.22;
-        drawFrameScaled(pctx, sheet, prevBox, scale, w / 2, groundY);
+        drawFrameScaled(pctx, sheet, prevBox, scale, w / 2, groundY, flip);
         pctx.globalAlpha = 1;
       }
     }
@@ -820,10 +858,10 @@
     pctx.beginPath();
     pctx.ellipse(w / 2, groundY, targetH * 0.24, targetH * 0.06, 0, 0, Math.PI * 2);
     pctx.fill();
-    drawFrameScaled(pctx, sheet, box, scale, w / 2, groundY);
+    drawFrameScaled(pctx, sheet, box, scale, w / 2, groundY, flip);
     pctx.fillStyle = "#45d9fa";
     pctx.font = "11px monospace";
-    pctx.fillText(`${anim.name}  [${anim.form}]  ${idx + 1}/${anim.frames.length} @ ${anim.fps}fps`, 10, 16);
+    pctx.fillText(`${anim.name}  [${anim.form}]  ${anim.facing === "left" ? "\u25c0" : "\u25b6"}  ${idx + 1}/${anim.frames.length} @ ${anim.fps}fps`, 10, 16);
     markPlayingFrame(anim.frames[idx]);
   }
 
@@ -843,7 +881,7 @@
       const targetH = Math.min(formHeight(anim.form), groundY - 8);
       const scale = animScale(anim, sheet, targetH);
       const drawW = Math.max(1, Math.round(box.w * scale));
-      drawFrameScaled(rctx, sheet, box, scale, x + drawW / 2, groundY);
+      drawFrameScaled(rctx, sheet, box, scale, x + drawW / 2, groundY, anim.facing === "left");
       rctx.fillStyle = anim.form === "devil" ? "#b829e3" : "#27d99b";
       rctx.font = "9px monospace";
       rctx.fillText(anim.name, x, groundY + 13);
@@ -898,6 +936,7 @@
       animations[anim.name] = {
         start: r * cols, count: anim.frames.length,
         fps: anim.fps, loop: true, form: anim.form,
+        facing: anim.facing || "right",
         render_height: Math.round(formHeight(anim.form)),
       };
     });
