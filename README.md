@@ -18,7 +18,7 @@ and frontier gunslingers against mandirigma, pendekar, nak muay, crossbowmen, an
 | `Data/DT_Artifacts.json` | Relics keyed to the four attributes and the combo chain |
 | `Data/DT_Enemies.json` | Spirit-realm and industrial-gothic enemies, mini-bosses, boss, and the guide NPC Master Juan Bungo |
 | `Data/DT_TutorialDialogue.json` | Master Juan Bungo tutorial lines and Shrine warnings (TriggerID / DialogueText / SkullStaffReaction) |
-| `Source/` | UE5 module `TidesOfIron`: `ULineagePlannerComponent`, `UCoreRPGAttributeSet`, combat UI widgets |
+| `Source/` | UE5 module `TidesOfIron`: `ULineagePlannerComponent`, `UCoreRPGAttributeSet`, `UCharacterAppearanceComponent`, combat UI widgets, page navigation + loading screen |
 
 ## DataTable JSON schema
 
