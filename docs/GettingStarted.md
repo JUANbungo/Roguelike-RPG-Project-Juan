@@ -8,6 +8,27 @@ editor, then bind them by name.
 1. Open `TidesOfIron.uproject` (UE 5.3+). Right-click → **Generate Visual Studio project files**.
 2. Build the `TidesOfIronEditor` target (Development Editor).
 
+## 1b. Import the 16-bit art — why the game looks empty otherwise
+
+The `.png` files in the repo's `Assets/` folder are **source art, not game assets**.
+UE5 only loads `.uasset` files inside the project's `Content/` folder (`/Game/...`),
+and none exist yet — the C++ classes reference them, but the imports themselves are
+editor work that cannot be shipped as code. Until you import, every sprite layer,
+widget background, and flipbook slot is empty, so pressing Play shows a bare world.
+
+Fast path (bulk import with correct crisp-pixel settings):
+
+1. Enable **Python Editor Script Plugin** (Edit → Plugins), restart the editor.
+2. Open `Tools/import_tides_assets.py`, set `SRC_ASSETS` to this repo's `Assets/` path.
+3. **Tools → Execute Python Script…** → pick the file.
+
+It imports all 11 sheets into `/Game/Tides/...` with Filter = Nearest, NoMipmaps,
+Texture Group = 2D Pixels, auto-creates Paper2D sprites where the API allows, and
+prints the remaining manual checklist (sprite slicing → flipbooks → assign the
+`BodyAnimTable`/`HairAnimTable`/`WeaponAnimTable` maps on a `BP_Tides2DCharacter`).
+The browser prototype (`TidesOfIron_Prototype.html`) needs none of this — it runs
+standalone with the JSON data already inlined.
+
 ## 2. Create the three maps
 
 | Map | Contents |

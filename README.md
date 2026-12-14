@@ -18,6 +18,7 @@ and frontier gunslingers against mandirigma, pendekar, nak muay, crossbowmen, an
 | `Assets/Portraits/` + `Assets/Icons/` | Juan Bungo 16-bit portrait and the 12 weapon/artifact UI icons |
 | `TidesOfIron_Prototype.html` | **Download and double-click** — self-contained browser prototype of the page flow and core rules (no install, no server) |
 | `Prototype/` | Served-mode prototype source (`index.html`) and the standalone build script |
+| `Tools/import_tides_assets.py` | UE5 editor Python: bulk-imports `Assets/` art into `/Game/Tides` with crisp HD-2D settings (see `docs/GettingStarted.md` §1b) |
 | `Data/DT_JobLineages.json` | Job1 / Job2 / Job3 / EnhanceUpgrade rows for all 8 lineages |
 | `Data/DT_JobSkills.json` | Combat skills per job tier (starting Job1 skill pack) |
 | `Data/DT_Weapons.json` | SEA and Occidental weapons with affinity tags and penalties |
