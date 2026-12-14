@@ -1,6 +1,7 @@
 #include "Gameplay/LineagePlannerComponent.h"
 #include "AbilitySystemComponent.h"
 #include "Gameplay/CoreRPGAttributeSet.h"
+#include "Gameplay/TurnManagerComponent.h"
 
 ULineagePlannerComponent::ULineagePlannerComponent()
 {
@@ -83,6 +84,42 @@ void ULineagePlannerComponent::SwapActiveWeapon()
 	HolsteredWeaponTag = PreviousPrimary;
 
 	OnActiveWeaponSwapped.Broadcast(PrimaryWeaponTag, HolsteredWeaponTag);
+
+	// Auto-evaluate affinity for the reference skill so Juan Bungo reacts to swaps
+	// (throttled by turn cooldown in combat, once per foreign weapon in Shrine)
+	if (bAutoNotifyGuideOnSwap && ReferenceSkillTag.IsValid())
+	{
+		EvaluateAndNotifyShrineCompatibility(ReferenceSkillTag, PrimaryWeaponTag, bCurrentlyInCombat);
+	}
+}
+
+void ULineagePlannerComponent::BindToTurnManager(UTurnManagerComponent* TurnManager)
+{
+	if (CachedTurnManager.IsValid())
+	{
+		CachedTurnManager->OnPlayerTurnStarted.RemoveDynamic(this, &ULineagePlannerComponent::HandlePlayerTurnStarted);
+		CachedTurnManager->OnCombatEnded.RemoveDynamic(this, &ULineagePlannerComponent::HandleCombatEnded);
+	}
+
+	CachedTurnManager = TurnManager;
+
+	if (CachedTurnManager.IsValid())
+	{
+		CachedTurnManager->OnPlayerTurnStarted.AddDynamic(this, &ULineagePlannerComponent::HandlePlayerTurnStarted);
+		CachedTurnManager->OnCombatEnded.AddDynamic(this, &ULineagePlannerComponent::HandleCombatEnded);
+	}
+}
+
+void ULineagePlannerComponent::HandlePlayerTurnStarted(int32 RoundNumber)
+{
+	bCurrentlyInCombat = true;
+	AdvanceCombatTurn();
+}
+
+void ULineagePlannerComponent::HandleCombatEnded(int32 TotalRounds, bool bPlayerVictorious)
+{
+	bCurrentlyInCombat = false;
+	ResetCombatDialogueCooldown();
 }
 
 bool ULineagePlannerComponent::TryTriggerBacklashAndCorruption(

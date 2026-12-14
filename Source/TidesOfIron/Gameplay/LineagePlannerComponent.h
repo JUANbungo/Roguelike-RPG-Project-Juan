@@ -8,6 +8,7 @@
 
 class UAbilitySystemComponent;
 class UGameplayEffect;
+class UTurnManagerComponent;
 
 USTRUCT(BlueprintType)
 struct FWeaponPenaltyModifiers
@@ -138,6 +139,14 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Lineage|Combat")
 	void ResetCombatDialogueCooldown();
 
+	/** Subscribes the dialogue throttle to a turn manager: player turn start ticks the counter, combat end resets it */
+	UFUNCTION(BlueprintCallable, Category = "Lineage|Combat")
+	void BindToTurnManager(UTurnManagerComponent* TurnManager);
+
+	/** Skill tag used as the affinity reference when SwapActiveWeapon auto-notifies the guide */
+	UFUNCTION(BlueprintCallable, Category = "Lineage|Weapons")
+	void SetReferenceSkillTag(const FGameplayTag& SkillTag) { ReferenceSkillTag = SkillTag; }
+
 	/** Call when player commits 3+ consecutive tiers in one SEA lineage */
 	UFUNCTION(BlueprintCallable, Category = "Lineage|Guide")
 	void NotifyPureLineageCommitted(FName LineageOrigin);
@@ -184,4 +193,22 @@ protected:
 
 	/** Tracks last warned foreign weapon tag for Shrine out-of-combat browsing */
 	FGameplayTag LastWarnedForeignWeaponTag;
+
+private:
+	void HandlePlayerTurnStarted(int32 RoundNumber);
+	void HandleCombatEnded(int32 TotalRounds, bool bPlayerVictorious);
+
+	TWeakObjectPtr<UTurnManagerComponent> CachedTurnManager;
+
+	/** Reference skill tag for swap-time affinity auto-evaluation */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Lineage|Guide", meta = (AllowPrivateAccess = "true"))
+	FGameplayTag ReferenceSkillTag;
+
+	/** When true, SwapActiveWeapon re-runs affinity evaluation and may trigger guide warnings */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Lineage|Guide", meta = (AllowPrivateAccess = "true"))
+	bool bAutoNotifyGuideOnSwap = true;
+
+	/** Live combat flag maintained by the bound turn manager (or set manually in BP) */
+	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, Category = "Lineage|Combat", meta = (AllowPrivateAccess = "true"))
+	bool bCurrentlyInCombat = false;
 };

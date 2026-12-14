@@ -19,6 +19,10 @@ and frontier gunslingers against mandirigma, pendekar, nak muay, crossbowmen, an
 | `docs/GDD_Core_And_Balancing.md` | Faction resources, stat thresholds, mismatch matrix, 20-state animation list |
 | `docs/UI_UMG_Architecture.md` | Controls map and WBP widget hierarchy |
 | `docs/ROADMAP.md` | P0→P2 plan to a full roguelike RPG (turn manager, GAS abilities, save system, dungeon generator) |
+| `Source/.../TurnManagerComponent` | **NEW** — round/phase sequencer (`BeginCombat` / `AdvanceTurn` / `EndCombat`), broadcasts `OnPlayerTurnStarted` that drives the lineage dialogue throttle |
+| `Source/.../EnemyIntentComponent` | **NEW** — enemy AI scaffold: telegraphed intents, elemental status stacks, Soaked→Shocked→Cursed→Bleed combo chain, boss immunity list |
+| `Source/.../DungeonRunGenerator` | **NEW** — seeded run builder consuming `DT_RoguelikeRooms.json` (`FRoguelikeRoomRow`): Combat→Combat→Shrine/Elite→Boss per act |
+| `Source/.../TidesSaveGame` + `TidesSaveManager` | **NEW** — `USaveGame` for appearance, lineage, stats, loadout, run state + Blueprint save/load helpers |
 | `Data/DT_RoguelikeRooms.json` | 6 procedural roguelike rooms (Act 1 SEA Ruins + Act 2 Clockwork Fortress) with hazards, enemy waves, and rewards |
 | `Assets/` | Source art (true PNG, magenta chroma-key): `Sprites/` (player, races, Juan Bungo, 2 Act bosses), `Icons/`, `Portraits/`, plus drop-in `Tilesets/`, `UI/`, `Backgrounds/` for the addon sheets — full manifest in `Assets/README.md` |
 | `TidesOfIron_Prototype.html` | **Download and double-click** — self-contained browser prototype of the page flow and core rules (no install, no server) |
@@ -31,7 +35,7 @@ and frontier gunslingers against mandirigma, pendekar, nak muay, crossbowmen, an
 | `Data/DT_Enemies.json` | Spirit-realm and industrial-gothic enemies, mini-bosses, boss, and the guide NPC Master Juan Bungo |
 | `Data/DT_TutorialDialogue.json` | Master Juan Bungo tutorial lines and Shrine warnings (TriggerID / DialogueText / SkullStaffReaction) |
 | `Data/DT_GuideDialogue.json` | UE5-importable guide dialogue table for `FGuideDialogueRow` (Name / DialogueText / DefaultReaction) — assign to `GuideDialogueTable` on the guide widget |
-| `Source/` | UE5 module `TidesOfIron`: `ULineagePlannerComponent`, `UCoreRPGAttributeSet`, `UCharacterAppearanceComponent`, combat UI widgets, page navigation + loading screen |
+| `Source/` | UE5 module `TidesOfIron`: `ULineagePlannerComponent`, `UCoreRPGAttributeSet`, `UCharacterAppearanceComponent`, `UTurnManagerComponent`, `UEnemyIntentComponent`, `UDungeonRunGenerator`, combat UI widgets, page navigation + loading screen, save system |
 
 ## DataTable JSON schema
 

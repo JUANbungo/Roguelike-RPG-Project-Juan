@@ -19,19 +19,19 @@ Cybersecurity / AI-Assist). Each item lists the deliverable and the acceptance c
 
 | # | Task | Deliverable | Notes |
 |---|------|-------------|-------|
-| 1 | Turn Manager | `UTurnManagerComponent` broadcasting `OnPlayerTurnStarted` / `OnEnemyTurnEnded`; `ULineagePlannerComponent::AdvanceCombatTurn()` consumes it | Fixes manual turn ticking; drives the 3-turn warning throttle |
+| 1 | Turn Manager | ✅ **DONE** — `UTurnManagerComponent` added; `LineagePlannerComponent::BindToTurnManager()` auto-ticks the 3-turn warning throttle and resets on combat end | Wire `AdvanceTurn()` to your input layer |
 | 2 | GAS ability set | `UGameplayAbility` subclasses for Normal / HeavyCharge / 9 hotbar slots, granted by tag (`Ability.Attack.Normal`, `Ability.Hotbar.Slot1..9`) | Cooldowns & costs via GameplayEffects, replacing prototype-grade math |
 | 3 | Heavy-attack release fix | Dedicated `Ability.Attack.HeavyRelease` tag or `IA_HeavyAttack_Release` input instead of add/remove loose tag same-frame | Removes frame-order fragility in `HandleHeavyAttackRMBReleased` |
-| 4 | Save system | `UTidesSaveGame` (appearance, lineage nodes, stats, run seed, meta-progression) | Auto-save on Shrine commit + run end |
-| 5 | Enemy AI + intents | Simple BT or state machine feeding `UEnemyIntentStatusWidget::SetNextTurnIntent`; combo statuses (`Status.Soaked/Shocked/Cursed`) applied via GameplayEffects | Telegraphed intents visible before enemy acts |
+| 4 | Save system | ✅ **DONE** — `UTidesSaveGame` + `UTidesSaveManager` Blueprint helpers (appearance, lineage, stats, loadout, run seed/depth); `FCharacterAppearanceData::CharacterName` added (fixes the unbacked name textbox) | Hook calls into Shrine commit + room transitions |
+| 5 | Enemy AI + intents | ✅ **SCAFFOLDED** — `UEnemyIntentComponent` (telegraphed intents, status stacks, combo chain, boss immunity); swap into enemies and bind the overhead widget | Upgrade to GameplayEffects after P1-2 |
 | 6 | Audio + localization | Master/BGM mix, hook `UTidesGameUserSettings`; SEA localization via `SetGameLanguage` + string tables (EN/TL/ID/MS/TH/VI/KM) | Subtitles toggle already wired |
-| 7 | Swap affinity auto-eval | Extend `SwapActiveWeapon` to run `EvaluateAndNotifyShrineCompatibility` with `bCurrentlyInCombat` | Juan Bungo reacts to swaps mid-combat |
+| 7 | Swap affinity auto-eval | ✅ **DONE** — `SwapActiveWeapon()` now auto-evaluates via `SetReferenceSkillTag()` + `bAutoNotifyGuideOnSwap` (throttled in combat) | Juan Bungo reacts to swaps mid-combat |
 
 ## P2 — Roguelike Structure & Polish
 
 | # | Task | Deliverable | Notes |
 |---|------|-------------|-------|
-| 1 | Run/dungeon generation | Procedural floor builder consuming `Data/DT_RoguelikeRooms.json` (6 room templates, waves, hazards, reward tables) | Node map: Combat → Elite → Shrine → Boss per act |
+| 1 | Run/dungeon generation | ✅ **SCAFFOLDED** — `UDungeonRunGenerator` + `FRoguelikeRoomRow`: seeded chain builder over `DT_RoguelikeRooms.json` (Combat→Combat→Shrine/Elite→Boss per act, `CompleteCurrentRoom()` cursor) | Add room-visual spawning + reward rolls next |
 | 2 | Death & meta loop | Run end screen, unlock artifacts (`DT_Artifacts.json`, 14 rows) into next run's pool | Backlash artifacts are high-risk picks |
 | 3 | PaperZD | Install plugin locally, add to `.uproject`, create AnimBP per `docs/HD2D_Pipeline.md` snippet | Replaces manual flipbook swapping |
 | 4 | Boss fights | `E_Boss_Bakunawa` (Soaked→Shocked double, Bleed-immune) & `E_Boss_IronMarshal` (Scorched→Bleed, Soaked-short overwatch) using 8-frame anim notes in `DT_Enemies.json` | Combo-weakness patterns from the GDD |

@@ -23,6 +23,10 @@ struct FCharacterAppearanceData
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Appearance")
 	EBodyFrameType BodyFrame = EBodyFrameType::Masculine;
 
+	/** Character identity; persisted in UTidesSaveGame and bound in WBP_CharacterCreator */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Appearance")
+	FString CharacterName;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Appearance")
 	FName HairstyleRowID = FName("Hair_01");
 
