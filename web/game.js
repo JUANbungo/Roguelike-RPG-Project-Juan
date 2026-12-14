@@ -395,11 +395,13 @@
     draw(ctx) {
       if (this.isDead) return;
       const winding = this.state === "WINDUP";
-      const scale = this.isBoss ? 1.5 : 1.0;
+      const meta = spriteMeta(this.spriteKey) || { frames: 6, frame_h: 64 };
+      const scale = (this.isBoss ? 144 : 72) / meta.frame_h;
       const clock = Arena.animClock || 0;
+      const idleCount = Math.max(1, meta.frames - 2);
       const frame = winding
-        ? 4 + (Math.floor(clock * 8) % 2)
-        : Math.floor(clock * 6) % 4;
+        ? idleCount + (Math.floor(clock * 8) % (meta.frames - idleCount))
+        : Math.floor(clock * 6) % idleCount;
       drawShadow(ctx, this.x, this.y + (this.isBoss ? 60 : 26), this.isBoss ? 34 : 18);
       const flip = !!(Arena.player && this.x > Arena.player.x);
       const drawn = drawFrame(ctx, this.spriteKey, frame, this.x, this.y - 6,
@@ -1007,11 +1009,20 @@
       if (player) {
         drawShadow(ctx, player.x, player.y + 24, 18);
         const clock = player.animClock || 0;
-        let frame = Math.floor(clock * 6) % 4;
-        if (player.attackAnim > 0) frame = 10 + (Math.floor(clock * 12) % 2);
-        else if (player.moving) frame = 4 + Math.floor(clock * 10) % 6;
+        const pmeta = spriteMeta("player") || { frames: 12, frame_h: 64 };
+        const legacy = pmeta.frames >= 12;
+        let frame;
+        if (player.attackAnim > 0) {
+          frame = legacy ? 10 + (Math.floor(clock * 12) % 2)
+            : (pmeta.frames - 4) + (Math.floor(clock * 12) % 4);
+        } else if (player.moving) {
+          frame = legacy ? 4 + Math.floor(clock * 10) % 6
+            : 3 + Math.floor(clock * 8) % 4;
+        } else {
+          frame = Math.floor(clock * 6) % (legacy ? 4 : 3);
+        }
         const drawn = drawFrame(ctx, "player", frame, player.x, player.y - 8,
-          1.1, player.facing.x < 0, false);
+          legacy ? 1.1 : 76 / pmeta.frame_h, player.facing.x < 0, false);
         if (!drawn) {
           ctx.beginPath();
           ctx.arc(player.x, player.y, 16, 0, Math.PI * 2);

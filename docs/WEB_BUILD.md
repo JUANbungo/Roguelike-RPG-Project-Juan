@@ -18,9 +18,19 @@ tests/               <- node tests (rules + headless DOM smoke)
 
 ## Art pipeline (16-bit assets)
 
-Character sprites are **procedurally generated pixel art** — every frame is
-drawn from one parameterized rig (`Tools/generate_sprites.py`), so proportions
-are identical across frames and nothing is ever cut off at cell edges:
+**Real-art atlases (current):** the player, machine enemy, and Bakunawa boss
+ atlases are sliced from the AI-generated sheet
+`Assets/Sprites/SS_AI_Generated_Mixed_Sheet.png` via
+`python3 Tools/import_sheet_assets.py` (flood-fill chroma key, bottom-center
+alignment, meta-driven frame counts). Frame layout: player = idle 0-2 /
+walk 3-6 / attack 7-10 (11 frames); machine = idle 0, windup 1-2; dragon
+boss = idle 0-1, windup 2-3.
+
+**Procedural fallback:** every sprite can also be regenerated as procedural
+pixel art from one parameterized rig (`Tools/generate_sprites.py`), so
+proportions are identical across frames and nothing is ever cut off at cell
+edges. `game.js` reads frame counts from `atlas_meta.json`, so both layouts
+work:
 
 - Player: 12 frames — idle 0-3 (breathing bob), walk 4-9 (6-step leg cycle),
   attack 10-11 (raise + thrust with jade motion trail)
@@ -37,8 +47,8 @@ Amber / Corrupted Violet) and ship as tiny atlases (~13 KB total).
 `Assets/`: menu background, seamless biome ground tiles (average palette +
 value noise — seamless by construction), and the Juan Bungo portrait.
 
-Rebuild all art: `python3 Tools/build_atlas.py && python3 Tools/generate_sprites.py`
-then `python3 Tools/build_web.py` (game ships as a ~430 KB single HTML file).
+Rebuild all art: `python3 Tools/build_atlas.py && python3 Tools/import_sheet_assets.py`
+then `python3 Tools/build_web.py` (game ships as a single self-contained HTML file).
 
 `web/rules.js` deliberately has zero DOM references so the exact combat math that ships to
 players is what the Node test suite verifies. `web/game.js` is the only browser-coupled file.

@@ -1,11 +1,11 @@
 {
  "player": {
   "file": "atlas_player.png",
-  "frame_w": 64,
-  "frame_h": 64,
+  "frame_w": 124,
+  "frame_h": 121,
   "cols": 4,
   "rows": 3,
-  "frames": 12
+  "frames": 11
  },
  "guide": {
   "file": "atlas_juanbungo.png",
@@ -25,19 +25,19 @@
  },
  "machine": {
   "file": "atlas_machine.png",
-  "frame_w": 64,
-  "frame_h": 64,
+  "frame_w": 91,
+  "frame_h": 264,
   "cols": 4,
-  "rows": 2,
-  "frames": 6
+  "rows": 1,
+  "frames": 3
  },
  "boss_anito": {
   "file": "atlas_boss_anito.png",
-  "frame_w": 96,
-  "frame_h": 96,
+  "frame_w": 134,
+  "frame_h": 157,
   "cols": 4,
-  "rows": 2,
-  "frames": 6
+  "rows": 1,
+  "frames": 4
  },
  "boss_knight": {
   "file": "atlas_boss_knight.png",
