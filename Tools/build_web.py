@@ -1,0 +1,199 @@
+#!/usr/bin/env python3
+"""Build the self-contained browser game: TidesOfIronAndSpirit.html.
+
+Embeds all Data/*.json tables plus web/rules.js and web/game.js into one
+HTML file that runs offline with a double-click (no server, no engine).
+Usage: python3 Tools/build_web.py
+"""
+
+import json
+import pathlib
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+TABLE_FILES = {
+    "job_lineages": "DT_JobLineages.json",
+    "weapons": "DT_Weapons.json",
+    "enemies": "DT_Enemies.json",
+    "artifacts": "DT_Artifacts.json",
+    "job_skills": "DT_JobSkills.json",
+    "roguelike_rooms": "DT_RoguelikeRooms.json",
+    "tutorial_dialogue": "DT_TutorialDialogue.json",
+    "guide_dialogue": "DT_GuideDialogue.json",
+}
+
+TEMPLATE = """<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TIDES OF IRON &amp; SPIRIT</title>
+<style>
+:root { --jade:#27D99B; --amber:#E8922D; --violet:#B829E3; --obsidian:#11131A; }
+* { box-sizing:border-box; margin:0; padding:0; }
+body { background:var(--obsidian); color:#ECE6D9; font-family:'Courier New',monospace;
+  display:flex; align-items:center; justify-content:center; min-height:100vh; }
+#game-root { width:min(96vw, 980px); }
+.screen { display:none; flex-direction:column; gap:14px; padding:24px;
+  border:1px solid #2a2f3d; background:#151824; border-radius:6px; }
+h1 { color:var(--jade); font-size:30px; letter-spacing:3px; text-align:center; }
+h2 { color:var(--amber); font-size:16px; letter-spacing:2px; }
+.subtitle { text-align:center; color:#9aa0ad; font-size:12px; margin-bottom:8px; }
+.menu-btn { display:block; width:280px; margin:8px auto; padding:12px;
+  background:#1c2130; color:var(--jade); border:1px solid var(--jade);
+  font-family:inherit; font-size:15px; letter-spacing:1px; cursor:pointer; }
+.menu-btn:hover { background:var(--jade); color:var(--obsidian); }
+.hint { color:#6d7482; font-size:11px; text-align:center; line-height:1.7; }
+.credits { color:#4c5261; font-size:10px; text-align:center; margin-top:10px; }
+.shrine-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+.panel { border:1px solid #2a2f3d; padding:12px; background:#191d2b; }
+.stat-row { display:flex; align-items:center; gap:10px; padding:5px 0; }
+.stat-name { width:64px; color:var(--jade); font-size:13px; }
+.stat-value { width:30px; text-align:center; font-size:15px; }
+.stat-btn { width:30px; height:30px; background:#1c2130; color:#ECE6D9;
+  border:1px solid #3a4152; cursor:pointer; font-family:inherit; font-size:15px; }
+.stat-btn:hover { border-color:var(--jade); }
+.lineage-btn { padding:8px 10px; margin:3px; background:#1c2130; color:#ECE6D9;
+  border:1px solid #3a4152; cursor:pointer; font-family:inherit; font-size:11px; }
+.lineage-btn.selected { border-color:var(--jade); color:var(--jade); }
+.lineage-btn:hover { border-color:var(--amber); }
+select, input[type=text] { background:#1c2130; color:#ECE6D9; border:1px solid #3a4152;
+  padding:6px; font-family:inherit; width:100%; font-size:12px; }
+.affinity { color:var(--amber); font-size:12px; min-height:16px; }
+.path { color:var(--jade); font-size:12px; min-height:16px; }
+#shrine-tutorial { color:#c8c2b4; font-size:12px; font-style:italic; min-height:40px; line-height:1.5; }
+#shrine-commit { display:block; width:100%; padding:14px; background:var(--jade);
+  color:var(--obsidian); border:none; font-family:inherit; font-size:16px;
+  letter-spacing:2px; cursor:pointer; font-weight:bold; }
+#arena-wrap { position:relative; }
+#arena-canvas { display:block; width:100%; background:#171921;
+  border:1px solid #2a2f3d; image-rendering:pixelated; cursor:crosshair; }
+#hud { position:absolute; top:8px; left:10px; right:10px; pointer-events:none; }
+#room-label { color:var(--jade); font-size:15px; }
+#wave-label { color:#c8c2b4; font-size:11px; margin-top:2px; }
+#hud-hp { width:220px; height:16px; margin-top:6px; }
+#hud-hp-text { font-size:11px; color:#ECE6D9; }
+#hud-weapon { color:var(--amber); font-size:11px; margin-top:3px; }
+#hud-combo { position:absolute; top:8px; left:38%; color:#45d9fa; font-size:15px; }
+#next-room { position:absolute; top:44%; left:38%; padding:14px 26px; display:none;
+  background:var(--jade); color:var(--obsidian); border:none; cursor:pointer;
+  font-family:inherit; font-size:15px; letter-spacing:1px; }
+#run-overlay { position:absolute; inset:0; display:none; align-items:center;
+  justify-content:center; text-align:center; background:rgba(10,11,16,0.88);
+  color:var(--jade); font-size:17px; line-height:1.8; white-space:pre-line; cursor:pointer; }
+#hotbar { display:flex; gap:6px; margin-top:10px; justify-content:center; }
+.hotbar-btn { width:48px; height:48px; background:#1c2130; color:#ECE6D9;
+  border:1px solid #3a4152; cursor:pointer; font-family:inherit; font-size:15px; }
+.hotbar-btn:disabled { color:#5a6070; }
+.hotbar-btn:not(:disabled):hover { border-color:var(--amber); }
+#guide-box { display:none; align-items:center; gap:12px; margin-top:12px;
+  border:1px solid var(--jade); background:#191d2b; padding:10px 14px; }
+#guide-portrait { width:52px; height:52px; flex:none; background:#0d0f16;
+  border:1px solid #3a4152; display:flex; align-items:center; justify-content:center;
+  font-size:26px; }
+#guide-text { font-size:12px; line-height:1.5; color:#d8d2c4; font-style:italic; }
+.controls { color:#6d7482; font-size:11px; }
+</style>
+</head>
+<body>
+<div id="game-root">
+
+  <div id="menu" class="screen">
+    <h1>TIDES OF IRON &amp; SPIRIT</h1>
+    <div class="subtitle">A dark-gothic 16-bit action-roguelike RPG of Southeast Asian spirits vs the Ironclad League</div>
+    <button id="menu-new" class="menu-btn">NEW RUN</button>
+    <button id="menu-continue" class="menu-btn">CONTINUE</button>
+    <div class="hint">WASD move &middot; LMB normal attack &middot; RMB heavy attack<br>
+      Q weapon swap &middot; 1&ndash;9 skill hotbar &middot; Chain Soaked &rarr; Lightning = COMBO!</div>
+    <div class="credits">Created &amp; Directed by John Albert Datu</div>
+  </div>
+
+  <div id="shrine" class="screen">
+    <h2>THE SHRINE OF OATHS</h2>
+    <div class="panel">
+      <div class="stat-row"><span class="stat-name">NAME</span>
+        <input type="text" id="shrine-name" maxlength="20" style="width:200px"></div>
+      <div id="shrine-stats"></div>
+      <div id="shrine-budget" class="affinity"></div>
+      <div id="shrine-path" class="path"></div>
+    </div>
+    <div class="shrine-grid">
+      <div class="panel">
+        <h2>JOB LINEAGE (Job1)</h2>
+        <div id="shrine-lineages"></div>
+      </div>
+      <div class="panel">
+        <h2>ARMAMENTS</h2>
+        <div style="margin-bottom:6px; font-size:11px; color:#9aa0ad;">Primary weapon</div>
+        <select id="shrine-primary"></select>
+        <div style="margin:8px 0 6px; font-size:11px; color:#9aa0ad;">Holstered weapon (Hybrid only)</div>
+        <select id="shrine-holstered"></select>
+        <div id="shrine-affinity" class="affinity" style="margin-top:8px;"></div>
+      </div>
+    </div>
+    <div class="panel">
+      <div id="shrine-tutorial"></div>
+      <button id="shrine-tutorial-next" class="stat-btn" style="width:auto; padding:4px 10px; margin-top:6px;">Next tip &raquo;</button>
+    </div>
+    <button id="shrine-commit">SEAL OATH &mdash; ENTER THE ARCHIPELAGO</button>
+  </div>
+
+  <div id="arena" class="screen">
+    <div id="arena-wrap">
+      <canvas id="arena-canvas" width="960" height="540"></canvas>
+      <div id="hud">
+        <div id="room-label"></div>
+        <div id="wave-label"></div>
+        <progress id="hud-hp" max="100" value="100"></progress>
+        <div id="hud-hp-text"></div>
+        <div id="hud-weapon"></div>
+      </div>
+      <div id="hud-combo"></div>
+      <button id="next-room">ENTER NEXT ROOM</button>
+      <div id="run-overlay"></div>
+    </div>
+    <div id="hotbar"></div>
+    <div class="controls">WASD move &middot; LMB/RMB attack &middot; Q swap &middot; 1&ndash;9 skills</div>
+    <div id="guide-box">
+      <div id="guide-portrait">&#129497;</div>
+      <div id="guide-text"></div>
+    </div>
+  </div>
+
+</div>
+<script>window.__TIDES_DATA__ = __DATA__;</script>
+<script>__RULES__</script>
+<script>__GAME__</script>
+</body>
+</html>
+"""
+
+
+def main() -> int:
+    data = {}
+    for key, filename in TABLE_FILES.items():
+        path = ROOT / "Data" / filename
+        data[key] = json.loads(path.read_text(encoding="utf-8"))
+
+    rules_js = (ROOT / "web" / "rules.js").read_text(encoding="utf-8")
+    game_js = (ROOT / "web" / "game.js").read_text(encoding="utf-8")
+    for name, source in (("rules.js", rules_js), ("game.js", game_js)):
+        if "</script" in source:
+            print(f"error: {name} contains a literal </script> sequence")
+            return 1
+
+    html = (TEMPLATE
+            .replace("__DATA__", json.dumps(data, ensure_ascii=False))
+            .replace("__RULES__", rules_js)
+            .replace("__GAME__", game_js))
+
+    out = ROOT / "TidesOfIronAndSpirit.html"
+    out.write_text(html, encoding="utf-8")
+    size_kb = out.stat().st_size / 1024
+    rows = sum(len(v) for v in data.values())
+    print(f"Built {out.name} ({size_kb:.0f} KB, {rows} data rows, 8 tables)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

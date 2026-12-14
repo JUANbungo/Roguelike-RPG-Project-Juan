@@ -1,0 +1,747 @@
+/* TIDES OF IRON & SPIRIT — browser game (DOM screens + canvas arena).
+ * Requires TIDES.EMBEDDED_DATA (injected by tools/build_web.py) and web/rules.js.
+ * All game data comes from Data/*.json via the embedded tables. */
+"use strict";
+
+(function () {
+  const W = 960;
+  const H = 540;
+  const ROOM_CLEAR_BONUS_HP = 10;
+  const AGGRO_RANGE = 460;
+  const ATTACK_RANGE = 48;
+  const TELEGRAPH_WINDUP = 1.15;
+  const POST_ATTACK_COOLDOWN = 1.4;
+  const HEAVY_CHANCE = 0.35;
+  const HEAVY_DAMAGE_MULT = 2.0;
+  const ARMOR_ABSORB_PCT = 0.45;
+  const ARMOR_MITIGATION = 0.45;
+  const COMBO_BONUS = 1.45;
+  const STATUS_DECAY_INTERVAL = 5.0;
+  const PLAYER_SPEED = 260;
+  const PLAYER_ATTACK_RANGE = 78;
+  const PLAYER_ATTACK_ARC_DEG = 80;
+  const NORMAL_COOLDOWN = 0.45;
+  const HEAVY_COOLDOWN = 1.3;
+  const HEAVY_PLAYER_MULT = 2.2;
+
+  const { Rules, Data, State } = TIDES;
+
+  function el(id) { return document.getElementById(id); }
+  function div(parent, className, text) {
+    const node = document.createElement("div");
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    parent.appendChild(node);
+    return node;
+  }
+  function showScreen(id) {
+    for (const screen of document.querySelectorAll(".screen")) {
+      screen.style.display = screen.id === id ? "flex" : "none";
+    }
+  }
+
+  /* ---------------- Guide Box (Master Juan Bungo) ---------------- */
+
+  const REACTION_COLORS = {
+    Idle: "#27D99B",
+    EmberGlow: "#E8922D",
+    VioletWarning: "#B829E3",
+  };
+  const guideBox = {
+    timer: null,
+    show(triggerId, reaction) {
+      const box = el("guide-box");
+      const dialogue = Data.getRow("guide_dialogue", triggerId);
+      const text = dialogue.DialogueText || Data.getRow("tutorial_dialogue", triggerId).DialogueText || "";
+      if (!text) return;
+      el("guide-text").textContent = text;
+      const color = REACTION_COLORS[reaction] || REACTION_COLORS.Idle;
+      box.style.borderColor = color;
+      box.style.boxShadow = `0 0 18px ${color}55`;
+      box.style.display = "flex";
+      clearTimeout(this.timer);
+      this.timer = setTimeout(() => { box.style.display = "none"; }, 6000);
+    },
+  };
+  State.guideListener = (triggerId, reaction) => guideBox.show(triggerId, reaction);
+
+  /* ---------------- Main Menu ---------------- */
+
+  function buildMenu() {
+    const hasSave = State.hasSave();
+    el("menu-continue").style.display = hasSave ? "block" : "none";
+    el("menu-new").onclick = () => {
+      State.deleteSave();
+      State.characterName = "Wanderer";
+      State.stats = { Might: 10, Agility: 10, Spirit: 10, Resolve: 10 };
+      State.unspentPoints = State.STAT_POINT_BUDGET;
+      State.selectedJobNodes = [];
+      State.isHybridPath = false;
+      State.primaryWeaponId = "W_ID_Keris_WovenFate";
+      State.holsteredWeaponId = "";
+      State.resetRun();
+      openShrine();
+    };
+    el("menu-continue").onclick = () => {
+      State.load();
+      openShrine();
+    };
+  }
+
+  /* ---------------- Shrine (character creator) ---------------- */
+
+  const shrine = { tutorialStep: 0 };
+
+  function statRow(container, stat) {
+    const row = div(container, "stat-row");
+    div(row, "stat-name", stat.toUpperCase());
+    const minus = document.createElement("button");
+    minus.className = "stat-btn"; minus.textContent = "−";
+    const value = div(row, "stat-value", String(State.stats[stat]));
+    const plus = document.createElement("button");
+    plus.className = "stat-btn"; plus.textContent = "+";
+    minus.onclick = () => { if (State.modifyStat(stat, -1)) refreshShrine(); };
+    plus.onclick = () => { if (State.modifyStat(stat, 1)) refreshShrine(); };
+    row.appendChild(minus); row.appendChild(value); row.appendChild(plus);
+    return value;
+  }
+
+  function weaponOption(row) {
+    const option = document.createElement("option");
+    option.value = row.Name;
+    option.textContent = `${row.DisplayName} (${row.CountryOrFaction})`;
+    return option;
+  }
+
+  function fillWeaponSelect(select, selectedId, includeNone) {
+    select.innerHTML = "";
+    if (includeNone) {
+      const none = document.createElement("option");
+      none.value = ""; none.textContent = "— none (Pure path) —";
+      select.appendChild(none);
+    }
+    for (const row of Data.tables.weapons) select.appendChild(weaponOption(row));
+    select.value = selectedId || "";
+  }
+
+  function openShrine() {
+    buildShrineOnce();
+    showScreen("shrine");
+    refreshShrine();
+  }
+
+  let shrineBuilt = false;
+  function buildShrineOnce() {
+    if (shrineBuilt) return;
+    shrineBuilt = true;
+
+    el("shrine-name").value = State.characterName;
+    el("shrine-name").oninput = (e) => { State.characterName = e.target.value || "Wanderer"; };
+
+    shrine.statValues = {
+      Might: statRow(el("shrine-stats"), "Might"),
+      Agility: statRow(el("shrine-stats"), "Agility"),
+      Spirit: statRow(el("shrine-stats"), "Spirit"),
+      Resolve: statRow(el("shrine-stats"), "Resolve"),
+    };
+
+    const lineageBox = el("shrine-lineages");
+    for (const row of Data.rowsWhere("job_lineages", "Category", "Job1")) {
+      const button = document.createElement("button");
+      button.className = "lineage-btn";
+      button.dataset.rowName = row.Name;
+      button.textContent = row.DisplayName;
+      button.title = `${row.CountryOrFaction} — ${Data.weaponTag(row)}`;
+      button.onclick = () => {
+        const family = row.Name.split("_")[0];
+        const already = State.selectedJobNodes.includes(row.Name);
+        if (already) {
+          State.selectedJobNodes = State.selectedJobNodes.filter((n) => n !== row.Name);
+        } else {
+          State.selectedJobNodes.push(row.Name);
+        }
+        State.isHybridPath = new Set(State.selectedJobNodes.map(
+          (n) => n.split("_")[0])).size > 1;
+        void family;
+        refreshShrine();
+      };
+      lineageBox.appendChild(button);
+    }
+
+    const primary = el("shrine-primary");
+    const holstered = el("shrine-holstered");
+    fillWeaponSelect(primary, State.primaryWeaponId, false);
+    fillWeaponSelect(holstered, State.holsteredWeaponId, true);
+    primary.onchange = () => { State.primaryWeaponId = primary.value; refreshShrine(); };
+    holstered.onchange = () => { State.holsteredWeaponId = holstered.value; refreshShrine(); };
+
+    el("shrine-tutorial-next").onclick = () => {
+      shrine.tutorialStep = (shrine.tutorialStep + 1) % 6;
+      refreshShrine();
+    };
+
+    el("shrine-commit").onclick = commitShrine;
+  }
+
+  function refreshShrine() {
+    for (const stat of State.STAT_KEYS) {
+      shrine.statValues[stat].textContent = String(State.stats[stat]);
+    }
+    el("shrine-budget").textContent =
+      `Unspent points: ${State.unspentPoints} / ${State.STAT_POINT_BUDGET}`;
+    el("shrine-path").textContent = State.isHybridPath
+      ? "HYBRID PATH — stat cap 65, holstered weapon unlocked ([Q] swap)"
+      : "PURE PATH — stat cap 80, +20% threshold potency";
+    el("shrine-holstered").disabled = !State.isHybridPath;
+    if (!State.isHybridPath) { State.holsteredWeaponId = ""; el("shrine-holstered").value = ""; }
+
+    for (const button of document.querySelectorAll(".lineage-btn")) {
+      button.classList.toggle("selected",
+        State.selectedJobNodes.includes(button.dataset.rowName));
+    }
+
+    const primaryRow = State.primaryWeaponRow();
+    const skillTag = Data.weaponTag(Data.rowsWhere("job_lineages", "Category", "Job1")
+      .find((r) => State.selectedJobNodes.includes(r.Name)) || {});
+    const penalty = Rules.evaluateWeaponCompatibility(
+      skillTag || State.referenceSkillTag, Data.weaponTag(primaryRow));
+    el("shrine-affinity").textContent = primaryRow.Name
+      ? `Affinity: ${penalty.tier} — ${Math.round(penalty.damage_multiplier * 100)}% damage`
+      : "";
+    if (penalty.tier === "ForeignHeretical") {
+      State.broadcastGuideDialogue("WARNING_FOREIGN_WEAPON", "VioletWarning");
+    }
+
+    const step = shrine.tutorialStep;
+    const tutorialBox = el("shrine-tutorial");
+    if (step === 0) {
+      tutorialBox.textContent = "Master Juan Bungo: “Seal your oath, wanderer. Name yourself, pour your blood (stats), choose your lineage, and take up your blade.”";
+    } else {
+      const row = Data.getRow("tutorial_dialogue", `TUTORIAL_STEP_${step}`);
+      tutorialBox.textContent = row.DialogueText ? `Master Juan Bungo: “${row.DialogueText}”` : "";
+    }
+  }
+
+  function commitShrine() {
+    const eff = State.effectiveStats();
+    State.maxPlayerHp = Math.round(60 + eff.Resolve * 2);
+    State.playerHp = State.maxPlayerHp;
+    State.resetRun();
+    if (!State.isHybridPath && State.selectedJobNodes.length >= 1) {
+      State.broadcastGuideDialogue("PRAISE_PURE_LINEAGE", "Idle");
+    }
+    State.save();
+    openArena();
+  }
+
+  /* ---------------- Arena (canvas combat) ---------------- */
+
+  function openArena() {
+    Arena.open();
+  }
+
+  function elementFor(row) {
+    const text = `${row.DisplayName || ""} ${Data.weaponTag(row)}`.toLowerCase();
+    if (/lightning|thunder|aether|kidlat/.test(text)) return "Lightning";
+    if (/curse|anito|spirit|keris|kris/.test(text)) return "Curse";
+    if (/flame|scorch|burn|sulfur/.test(text)) return "Scorch";
+    return "Physical";
+  }
+
+  class Enemy {
+    constructor(row, waveScale) {
+      this.row = row;
+      this.maxHp = 60 * waveScale;
+      this.hp = this.maxHp;
+      this.maxArmor = 24 * waveScale;
+      this.armor = this.maxArmor;
+      this.baseDamage = 8 * waveScale;
+      this.moveSpeed = 100 + Math.random() * 50;
+      this.isDead = false;
+      this.state = "CHASE";
+      this.windupTimer = 0;
+      this.cooldownTimer = 0;
+      this.nextHeavy = false;
+      this.predicted = Math.round(this.baseDamage);
+      this.statuses = {};
+      this.decayTimer = STATUS_DECAY_INTERVAL;
+      this.x = 520 + Math.random() * 380;
+      this.y = 60 + Math.random() * 420;
+    }
+
+    get isBoss() { return String(this.row.Name || "").startsWith("E_Boss"); }
+
+    takeDamage(amount, element) {
+      if (this.isDead || amount <= 0) return 0;
+      if (element === "Lightning" && this.statuses.Soaked) {
+        const pre = amount;
+        amount *= COMBO_BONUS;
+        delete this.statuses.Soaked;
+        Arena.onComboDetonated(this, amount - pre);
+      }
+      if (this.armor > 0) {
+        const armorDamage = Math.min(this.armor, amount * ARMOR_ABSORB_PCT);
+        this.armor = Math.max(0, this.armor - armorDamage);
+        amount = Math.max(1, amount - armorDamage * ARMOR_MITIGATION);
+      }
+      this.hp = Math.max(0, this.hp - amount);
+      if (this.hp <= 0) { this.isDead = true; Arena.onEnemyDied(this); }
+      return amount;
+    }
+
+    applyStatus(status, stacks) {
+      const result = Rules.applyStatusWithCombo(this.statuses, status, stacks);
+      if (result) Arena.onComboText(`${result.chained_status}! +${Math.round(result.bonus_damage_pct * 100)}%`);
+    }
+
+    physics(delta) {
+      if (this.isDead) return;
+      if (this.state === "WINDUP") {
+        this.windupTimer -= delta;
+        if (this.windupTimer <= 0) this.strike();
+      } else if (this.state === "COOLDOWN") {
+        this.cooldownTimer -= delta;
+        if (this.cooldownTimer <= 0) this.state = "CHASE";
+      } else if (this.state === "CHASE") {
+        const dx = Arena.player.x - this.x;
+        const dy = Arena.player.y - this.y;
+        const distance = Math.hypot(dx, dy);
+        if (distance > AGGRO_RANGE) { /* idle */ }
+        else if (distance > ATTACK_RANGE) {
+          this.x += (dx / distance) * this.moveSpeed * delta;
+          this.y += (dy / distance) * this.moveSpeed * delta;
+        } else {
+          this.beginWindup();
+        }
+      }
+      this.decayTimer -= delta;
+      if (this.decayTimer <= 0) {
+        this.decayTimer = STATUS_DECAY_INTERVAL;
+        for (const key of Object.keys(this.statuses)) {
+          this.statuses[key] -= 1;
+          if (this.statuses[key] <= 0) delete this.statuses[key];
+        }
+      }
+    }
+
+    beginWindup() {
+      this.state = "WINDUP";
+      this.nextHeavy = Math.random() < HEAVY_CHANCE;
+      this.windupTimer = TELEGRAPH_WINDUP;
+      this.predicted = Math.round(this.baseDamage
+        * (this.nextHeavy ? HEAVY_DAMAGE_MULT : 1) * (0.8 + Math.random() * 0.4));
+    }
+
+    strike() {
+      Arena.player.takeDamage(this.predicted);
+      this.state = "COOLDOWN";
+      this.cooldownTimer = POST_ATTACK_COOLDOWN;
+      this.predicted = Math.round(this.baseDamage);
+    }
+
+    statusText() {
+      return Object.keys(this.statuses).map((k) => `${k}x${this.statuses[k]}`).join(" ");
+    }
+
+    draw(ctx) {
+      if (this.isDead) return;
+      const occidental = ["Europe", "America"].includes(this.row.CountryOrFaction);
+      let color = occidental ? "#738cba" : "#b829e3";
+      if (this.state === "WINDUP") color = "#e5e0f2";
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, this.isBoss ? 20 : 13, 0, Math.PI * 2);
+      ctx.fillStyle = color; ctx.fill();
+      ctx.strokeStyle = "rgba(0,0,0,0.4)"; ctx.lineWidth = 1.5; ctx.stroke();
+      const width = this.isBoss ? 56 : 32;
+      if (this.armor > 0) {
+        ctx.fillStyle = "#599ef2";
+        ctx.fillRect(this.x - width / 2, this.y - 29, width * (this.armor / this.maxArmor), 3);
+      }
+      if (this.hp < this.maxHp) {
+        ctx.fillStyle = "#e52633";
+        ctx.fillRect(this.x - width / 2, this.y - 24, width * (this.hp / this.maxHp), 3);
+      }
+      const comboReady = !!this.statuses.Soaked;
+      ctx.fillStyle = this.state === "WINDUP" ? "#ff911a" : (comboReady ? "#27d99b" : "#ece6d9");
+      ctx.font = "12px monospace";
+      ctx.fillText(`${this.state === "WINDUP" ? ">> " : ""}${this.predicted}`, this.x - 30, this.y - 34);
+      const status = this.statusText();
+      if (status) { ctx.fillStyle = "#45d9fa"; ctx.font = "10px monospace"; ctx.fillText(status, this.x - 30, this.y + 30); }
+    }
+  }
+
+  const Arena = {
+    player: null,
+    enemies: [],
+    waveRows: [],
+    currentRoom: {},
+    waveIndex: 0,
+
+    open() {
+      showScreen("arena");
+      if (!this.canvas) this.init();
+      this.loadRoom(0);
+      if (!this.running) { this.running = true; requestAnimationFrame((t) => this.loop(t)); }
+    },
+
+    init() {
+      this.canvas = el("arena-canvas");
+      this.ctx = this.canvas.getContext("2d");
+      this.keys = {};
+      this.mouse = { x: 700, y: 270 };
+      this.lastTime = 0;
+      this.hotbarCooldowns = new Array(9).fill(0);
+      this.comboTimer = null;
+
+      const hotbar = el("hotbar");
+      for (let slot = 0; slot < 9; slot += 1) {
+        const button = document.createElement("button");
+        button.className = "hotbar-btn";
+        button.textContent = String(slot + 1);
+        button.onclick = () => this.useSkill(slot);
+        hotbar.appendChild(button);
+      }
+
+      window.addEventListener("keydown", (e) => {
+        this.keys[e.key.toLowerCase()] = true;
+        if (el("arena").style.display !== "none") {
+          if (e.key.toLowerCase() === "q") this.swapWeapons();
+          const num = parseInt(e.key, 10);
+          if (num >= 1 && num <= 9) this.useSkill(num - 1);
+        }
+      });
+      window.addEventListener("keyup", (e) => { this.keys[e.key.toLowerCase()] = false; });
+      this.canvas.addEventListener("mousemove", (e) => {
+        const rect = this.canvas.getBoundingClientRect();
+        this.mouse.x = (e.clientX - rect.left) * (W / rect.width);
+        this.mouse.y = (e.clientY - rect.top) * (H / rect.height);
+      });
+      this.canvas.addEventListener("mousedown", (e) => {
+        if (e.button === 0) this.playerAttack(false);
+        if (e.button === 2) this.playerAttack(true);
+      });
+      this.canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
+      el("next-room").onclick = () => { el("next-room").style.display = "none"; this.loadRoom(0); };
+      el("run-overlay").onclick = () => {
+        el("run-overlay").style.display = "none";
+        State.currentRoomDepth = 0;
+        State.save();
+        openShrine();
+      };
+    },
+
+    loadRoom(waveIndex) {
+      const rooms = Data.tables.roguelike_rooms;
+      if (State.currentRoomDepth >= rooms.length) { this.runComplete(true); return; }
+      this.currentRoom = rooms[State.currentRoomDepth];
+      State.currentRoomDepth += 1;
+      this.waveIndex = waveIndex || 0;
+
+      el("room-label").textContent =
+        `Act ${State.currentAct} — ${this.currentRoom.DisplayName}`;
+      el("wave-label").textContent = this.currentRoom.EnemyWave || "";
+
+      this.waveRows = this.parseWaves(this.currentRoom.EnemyWave || "");
+      el("next-room").style.display = "none";
+      el("run-overlay").style.display = "none";
+
+      this.player = {
+        x: 150, y: H / 2, hp: State.playerHp, maxHp: State.maxPlayerHp,
+        facing: { x: 1, y: 0 }, normalCd: 0, heavyCd: 0,
+        takeDamage: (amount) => {
+          State.playerHp = Math.max(0, State.playerHp - amount);
+          this.player.hp = State.playerHp;
+          this.refreshHud();
+          if (State.playerHp <= 0) this.runComplete(false);
+        },
+      };
+      this.enemies = [];
+      this.refreshHud();
+      if (this.waveRows.length === 0) {
+        State.broadcastGuideDialogue("TUTORIAL_STEP_4", "EmberGlow");
+        this.roomCleared();
+      } else {
+        this.spawnWave();
+      }
+    },
+
+    parseWaves(text) {
+      const waves = [];
+      const bossMatch = text.match(/Boss:\s*([A-Za-z ,'\-]+?)\s*\(/);
+      if (bossMatch) return [bossMatch[1].trim()];
+      const re = /(\d+)x\s+([A-Za-z][A-Za-z\- ]*?)(?=\s*\+|\s*\.|$)/g;
+      let match;
+      while ((match = re.exec(text)) !== null) {
+        for (let i = 0; i < parseInt(match[1], 10); i += 1) waves.push(match[2].trim());
+      }
+      return waves;
+    },
+
+    findEnemyRow(displayName) {
+      const needle = displayName.toLowerCase();
+      for (const row of Data.tables.enemies) {
+        const hay = String(row.DisplayName || "").toLowerCase();
+        if (hay.includes(needle) || needle.includes(hay)) return row;
+      }
+      return null;
+    },
+
+    spawnWave() {
+      const perWave = 2;
+      let spawned = 0;
+      while (spawned < perWave && this.waveRows.length > 0) {
+        const name = this.waveRows.shift();
+        const row = this.findEnemyRow(name);
+        if (!row) continue;
+        const waveScale = 1 + 0.15 * (State.currentRoomDepth - 1);
+        const enemy = new Enemy(row, this.waveIndex === 0 && row.Name.startsWith("E_Boss") ? 3 * waveScale : waveScale);
+        this.enemies.push(enemy);
+        spawned += 1;
+      }
+      if (this.enemies.length === 0 && this.waveRows.length === 0) this.roomCleared();
+    },
+
+    onEnemyDied(enemy) {
+      State.killsThisRun += 1;
+      this.enemies = this.enemies.filter((e) => e !== enemy);
+      if (this.enemies.length === 0) {
+        if (this.waveRows.length === 0) this.roomCleared();
+        else { this.waveIndex += 1; this.spawnWave(); }
+      }
+    },
+
+    roomCleared() {
+      State.roomsCleared += 1;
+      State.playerHp = Math.min(State.maxPlayerHp, State.playerHp + ROOM_CLEAR_BONUS_HP);
+      Rules.resetCombatDialogueCooldown();
+      State.save();
+      if (State.currentRoomDepth % 3 === 0) State.currentAct += 1;
+      const rooms = Data.tables.roguelike_rooms;
+      if (State.currentRoomDepth >= rooms.length) { this.runComplete(true); return; }
+      el("next-room").style.display = "block";
+      el("wave-label").textContent = `Room cleared! +${ROOM_CLEAR_BONUS_HP} HP restored`;
+      this.refreshHud();
+    },
+
+    runComplete(victorious) {
+      State.save();
+      const overlay = el("run-overlay");
+      overlay.style.display = "flex";
+      overlay.textContent = victorious
+        ? `RUN COMPLETE — the archipelago sings of you, ${State.characterName}!\n${State.roomsCleared} rooms cleared, ${State.killsThisRun} heretics felled\n(click to return to the Shrine)`
+        : `YOU HAVE FALLEN, ${State.characterName}...\n${State.roomsCleared} rooms, ${State.killsThisRun} kills\n(click to return to the Shrine)`;
+    },
+
+    refreshHud() {
+      const bar = el("hud-hp");
+      bar.max = State.maxPlayerHp;
+      bar.value = State.playerHp;
+      el("hud-hp-text").textContent = `${Math.ceil(State.playerHp)} / ${State.maxPlayerHp}`;
+      const primary = State.primaryWeaponRow();
+      let text = `Weapon: ${primary.DisplayName || "None"}`;
+      if (State.holsteredWeaponId) {
+        text += `   |   Holstered: ${State.holsteredWeaponRow().DisplayName || "None"}`;
+      }
+      el("hud-weapon").textContent = text;
+    },
+
+    onComboText(text) {
+      const label = el("hud-combo");
+      label.textContent = `COMBO: ${text}`;
+      clearTimeout(this.comboTimer);
+      this.comboTimer = setTimeout(() => { label.textContent = ""; }, 2000);
+    },
+
+    onComboDetonated(enemy, bonus) {
+      this.onComboText(`DETONATION! +${Math.round(bonus)} dmg`);
+    },
+
+    weaponPenalty() {
+      return Rules.evaluateWeaponCompatibility(
+        State.referenceSkillTag || this.currentSkillTag(), Data.weaponTag(State.primaryWeaponRow()));
+    },
+
+    currentSkillTag() {
+      const nodes = State.selectedJobNodes;
+      if (nodes.length === 0) return "";
+      const row = Data.rowsWhere("job_lineages", "Category", "Job1").find((r) => nodes.includes(r.Name));
+      return row ? Data.weaponTag(row) : "";
+    },
+
+    playerAttack(isHeavy) {
+      const player = this.player;
+      if (!player || State.playerHp <= 0) return;
+      if (isHeavy ? player.heavyCd > 0 : player.normalCd > 0) return;
+      if (isHeavy) player.heavyCd = HEAVY_COOLDOWN; else player.normalCd = NORMAL_COOLDOWN;
+
+      const weaponRow = State.primaryWeaponRow();
+      const penalty = Rules.evaluateWeaponCompatibility(
+        State.referenceSkillTag || this.currentSkillTag(), Data.weaponTag(weaponRow));
+      const stats = State.effectiveStats();
+      let damage = Rules.weaponDamage(weaponRow, stats) * penalty.damage_multiplier;
+      if (isHeavy) damage *= HEAVY_PLAYER_MULT;
+
+      const dx = this.mouse.x - player.x;
+      const dy = this.mouse.y - player.y;
+      if (Math.hypot(dx, dy) > 1) player.facing = { x: dx / Math.hypot(dx, dy), y: dy / Math.hypot(dx, dy) };
+
+      const element = elementFor(weaponRow);
+      for (const enemy of this.enemies) {
+        const ex = enemy.x - player.x;
+        const ey = enemy.y - player.y;
+        const distance = Math.hypot(ex, ey);
+        if (distance > PLAYER_ATTACK_RANGE) continue;
+        const angle = Math.acos(Math.max(-1, Math.min(1,
+          (ex * player.facing.x + ey * player.facing.y) / (distance || 1))));
+        if (angle > (PLAYER_ATTACK_ARC_DEG * Math.PI / 180) * 0.5) continue;
+        enemy.takeDamage(damage, element);
+      }
+
+      if (penalty.backlash_chance > 0) {
+        const backlash = Rules.rollBacklash(penalty, State.maxPlayerHp);
+        if (backlash) {
+          player.takeDamage(backlash.self_damage);
+          this.onComboText(`BACKLASH! -${Math.round(backlash.self_damage)} HP`);
+        }
+      }
+    },
+
+    useSkill(slot) {
+      if (this.hotbarCooldowns[slot] > 0 || !this.player) return;
+      const skills = Data.tables.job_skills;
+      if (!skills || skills.length === 0) return;
+      const skill = skills[slot % skills.length];
+      const penalty = Rules.evaluateWeaponCompatibility(
+        Data.weaponTag(skill), Data.weaponTag(State.primaryWeaponRow()));
+      const damage = Rules.weaponDamage(skill, State.effectiveStats()) * penalty.damage_multiplier;
+
+      let target = null;
+      let bestDistance = 260;
+      for (const enemy of this.enemies) {
+        const distance = Math.hypot(enemy.x - this.player.x, enemy.y - this.player.y);
+        if (distance < bestDistance) { bestDistance = distance; target = enemy; }
+      }
+      if (target) {
+        const status = this.statusFromSkill(skill);
+        const element = status === "Shocked" ? "Lightning" : "Physical";
+        target.takeDamage(damage, element);
+        if (status) target.applyStatus(status);
+        State.referenceSkillTag = Data.weaponTag(skill);
+        if (penalty.backlash_chance > 0) {
+          const backlash = Rules.rollBacklash(penalty, State.maxPlayerHp);
+          if (backlash) {
+            this.player.takeDamage(backlash.self_damage);
+            State.broadcastGuideDialogue("WARNING_BACKLASH_ARTIFACT", "VioletWarning");
+          }
+        }
+      }
+      this.hotbarCooldowns[slot] = 3.0 + penalty.extra_cooldown * 1.5;
+      Rules.advanceCombatTurn();
+    },
+
+    statusFromSkill(skill) {
+      const text = `${skill.DisplayName || ""} ${skill.ThresholdBonusEffect || ""}`.toLowerCase();
+      if (/lightning|shock/.test(text)) return "Shocked";
+      if (/curse|anito/.test(text)) return "Cursed";
+      if (/bleed/.test(text)) return "Bleed";
+      if (/soak|monsoon/.test(text)) return "Soaked";
+      if (/scorch|burn/.test(text)) return "Scorched";
+      return "";
+    },
+
+    swapWeapons() {
+      if (!State.holsteredWeaponId) return;
+      const previous = State.primaryWeaponId;
+      State.primaryWeaponId = State.holsteredWeaponId;
+      State.holsteredWeaponId = previous;
+      this.refreshHud();
+      const penalty = Rules.evaluateWeaponCompatibility(
+        State.referenceSkillTag || this.currentSkillTag(), Data.weaponTag(State.primaryWeaponRow()));
+      if (penalty.tier === "ForeignHeretical"
+        && Rules.shouldWarnInCombat(State.primaryWeaponId)) {
+        State.broadcastGuideDialogue("WARNING_FOREIGN_WEAPON", "VioletWarning");
+      }
+    },
+
+    loop(time) {
+      if (!this.running) return;
+      const delta = Math.min(0.05, (time - (this.lastTime || time)) / 1000);
+      this.lastTime = time;
+
+      const player = this.player;
+      if (player && State.playerHp > 0 && el("next-room").style.display !== "block") {
+        let vx = 0;
+        let vy = 0;
+        if (this.keys.a || this.keys.arrowleft) vx -= 1;
+        if (this.keys.d || this.keys.arrowright) vx += 1;
+        if (this.keys.w || this.keys.arrowup) vy -= 1;
+        if (this.keys.s || this.keys.arrowdown) vy += 1;
+        const length = Math.hypot(vx, vy);
+        if (length > 0) {
+          player.x += (vx / length) * PLAYER_SPEED * delta;
+          player.y += (vy / length) * PLAYER_SPEED * delta;
+          player.facing = { x: vx / length, y: vy / length };
+        }
+        player.x = Math.max(20, Math.min(W - 20, player.x));
+        player.y = Math.max(20, Math.min(H - 20, player.y));
+        player.normalCd = Math.max(0, player.normalCd - delta);
+        player.heavyCd = Math.max(0, player.heavyCd - delta);
+      }
+
+      for (const enemy of this.enemies) enemy.physics(delta);
+
+      for (let slot = 0; slot < this.hotbarCooldowns.length; slot += 1) {
+        if (this.hotbarCooldowns[slot] > 0) {
+          this.hotbarCooldowns[slot] = Math.max(0, this.hotbarCooldowns[slot] - delta);
+        }
+        const button = el("hotbar").children[slot];
+        const cd = this.hotbarCooldowns[slot];
+        button.disabled = cd > 0;
+        button.textContent = cd > 0 ? String(Math.ceil(cd)) : String(slot + 1);
+      }
+
+      this.draw();
+      requestAnimationFrame((t) => this.loop(t));
+    },
+
+    draw() {
+      const ctx = this.ctx;
+      ctx.fillStyle = "#171921";
+      ctx.fillRect(0, 0, W, H);
+      ctx.strokeStyle = "rgba(39,217,155,0.06)";
+      for (let x = 0; x < W; x += 48) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+      }
+      for (let y = 0; y < H; y += 48) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+      }
+
+      const player = this.player;
+      if (player) {
+        ctx.beginPath();
+        ctx.arc(player.x, player.y, 16, 0, Math.PI * 2);
+        ctx.fillStyle = "#26d99b"; ctx.fill();
+        ctx.strokeStyle = "rgba(0,0,0,0.35)"; ctx.lineWidth = 1.5; ctx.stroke();
+        ctx.strokeStyle = "rgba(217,222,230,0.9)"; ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(player.x, player.y);
+        ctx.lineTo(player.x + player.facing.x * 26, player.y + player.facing.y * 26);
+        ctx.stroke();
+      }
+
+      for (const enemy of this.enemies) enemy.draw(ctx);
+    },
+  };
+
+  /* ---------------- Boot ---------------- */
+
+  function boot() {
+    Data.loadEmbedded(window.__TIDES_DATA__);
+    buildMenu();
+    showScreen("menu");
+  }
+
+  window.TidesGame = { boot, Arena, openShrine };
+  document.addEventListener("DOMContentLoaded", boot);
+})();

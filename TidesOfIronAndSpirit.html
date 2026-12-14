@@ -1,0 +1,1166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TIDES OF IRON &amp; SPIRIT</title>
+<style>
+:root { --jade:#27D99B; --amber:#E8922D; --violet:#B829E3; --obsidian:#11131A; }
+* { box-sizing:border-box; margin:0; padding:0; }
+body { background:var(--obsidian); color:#ECE6D9; font-family:'Courier New',monospace;
+  display:flex; align-items:center; justify-content:center; min-height:100vh; }
+#game-root { width:min(96vw, 980px); }
+.screen { display:none; flex-direction:column; gap:14px; padding:24px;
+  border:1px solid #2a2f3d; background:#151824; border-radius:6px; }
+h1 { color:var(--jade); font-size:30px; letter-spacing:3px; text-align:center; }
+h2 { color:var(--amber); font-size:16px; letter-spacing:2px; }
+.subtitle { text-align:center; color:#9aa0ad; font-size:12px; margin-bottom:8px; }
+.menu-btn { display:block; width:280px; margin:8px auto; padding:12px;
+  background:#1c2130; color:var(--jade); border:1px solid var(--jade);
+  font-family:inherit; font-size:15px; letter-spacing:1px; cursor:pointer; }
+.menu-btn:hover { background:var(--jade); color:var(--obsidian); }
+.hint { color:#6d7482; font-size:11px; text-align:center; line-height:1.7; }
+.credits { color:#4c5261; font-size:10px; text-align:center; margin-top:10px; }
+.shrine-grid { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+.panel { border:1px solid #2a2f3d; padding:12px; background:#191d2b; }
+.stat-row { display:flex; align-items:center; gap:10px; padding:5px 0; }
+.stat-name { width:64px; color:var(--jade); font-size:13px; }
+.stat-value { width:30px; text-align:center; font-size:15px; }
+.stat-btn { width:30px; height:30px; background:#1c2130; color:#ECE6D9;
+  border:1px solid #3a4152; cursor:pointer; font-family:inherit; font-size:15px; }
+.stat-btn:hover { border-color:var(--jade); }
+.lineage-btn { padding:8px 10px; margin:3px; background:#1c2130; color:#ECE6D9;
+  border:1px solid #3a4152; cursor:pointer; font-family:inherit; font-size:11px; }
+.lineage-btn.selected { border-color:var(--jade); color:var(--jade); }
+.lineage-btn:hover { border-color:var(--amber); }
+select, input[type=text] { background:#1c2130; color:#ECE6D9; border:1px solid #3a4152;
+  padding:6px; font-family:inherit; width:100%; font-size:12px; }
+.affinity { color:var(--amber); font-size:12px; min-height:16px; }
+.path { color:var(--jade); font-size:12px; min-height:16px; }
+#shrine-tutorial { color:#c8c2b4; font-size:12px; font-style:italic; min-height:40px; line-height:1.5; }
+#shrine-commit { display:block; width:100%; padding:14px; background:var(--jade);
+  color:var(--obsidian); border:none; font-family:inherit; font-size:16px;
+  letter-spacing:2px; cursor:pointer; font-weight:bold; }
+#arena-wrap { position:relative; }
+#arena-canvas { display:block; width:100%; background:#171921;
+  border:1px solid #2a2f3d; image-rendering:pixelated; cursor:crosshair; }
+#hud { position:absolute; top:8px; left:10px; right:10px; pointer-events:none; }
+#room-label { color:var(--jade); font-size:15px; }
+#wave-label { color:#c8c2b4; font-size:11px; margin-top:2px; }
+#hud-hp { width:220px; height:16px; margin-top:6px; }
+#hud-hp-text { font-size:11px; color:#ECE6D9; }
+#hud-weapon { color:var(--amber); font-size:11px; margin-top:3px; }
+#hud-combo { position:absolute; top:8px; left:38%; color:#45d9fa; font-size:15px; }
+#next-room { position:absolute; top:44%; left:38%; padding:14px 26px; display:none;
+  background:var(--jade); color:var(--obsidian); border:none; cursor:pointer;
+  font-family:inherit; font-size:15px; letter-spacing:1px; }
+#run-overlay { position:absolute; inset:0; display:none; align-items:center;
+  justify-content:center; text-align:center; background:rgba(10,11,16,0.88);
+  color:var(--jade); font-size:17px; line-height:1.8; white-space:pre-line; cursor:pointer; }
+#hotbar { display:flex; gap:6px; margin-top:10px; justify-content:center; }
+.hotbar-btn { width:48px; height:48px; background:#1c2130; color:#ECE6D9;
+  border:1px solid #3a4152; cursor:pointer; font-family:inherit; font-size:15px; }
+.hotbar-btn:disabled { color:#5a6070; }
+.hotbar-btn:not(:disabled):hover { border-color:var(--amber); }
+#guide-box { display:none; align-items:center; gap:12px; margin-top:12px;
+  border:1px solid var(--jade); background:#191d2b; padding:10px 14px; }
+#guide-portrait { width:52px; height:52px; flex:none; background:#0d0f16;
+  border:1px solid #3a4152; display:flex; align-items:center; justify-content:center;
+  font-size:26px; }
+#guide-text { font-size:12px; line-height:1.5; color:#d8d2c4; font-style:italic; }
+.controls { color:#6d7482; font-size:11px; }
+</style>
+</head>
+<body>
+<div id="game-root">
+
+  <div id="menu" class="screen">
+    <h1>TIDES OF IRON &amp; SPIRIT</h1>
+    <div class="subtitle">A dark-gothic 16-bit action-roguelike RPG of Southeast Asian spirits vs the Ironclad League</div>
+    <button id="menu-new" class="menu-btn">NEW RUN</button>
+    <button id="menu-continue" class="menu-btn">CONTINUE</button>
+    <div class="hint">WASD move &middot; LMB normal attack &middot; RMB heavy attack<br>
+      Q weapon swap &middot; 1&ndash;9 skill hotbar &middot; Chain Soaked &rarr; Lightning = COMBO!</div>
+    <div class="credits">Created &amp; Directed by John Albert Datu</div>
+  </div>
+
+  <div id="shrine" class="screen">
+    <h2>THE SHRINE OF OATHS</h2>
+    <div class="panel">
+      <div class="stat-row"><span class="stat-name">NAME</span>
+        <input type="text" id="shrine-name" maxlength="20" style="width:200px"></div>
+      <div id="shrine-stats"></div>
+      <div id="shrine-budget" class="affinity"></div>
+      <div id="shrine-path" class="path"></div>
+    </div>
+    <div class="shrine-grid">
+      <div class="panel">
+        <h2>JOB LINEAGE (Job1)</h2>
+        <div id="shrine-lineages"></div>
+      </div>
+      <div class="panel">
+        <h2>ARMAMENTS</h2>
+        <div style="margin-bottom:6px; font-size:11px; color:#9aa0ad;">Primary weapon</div>
+        <select id="shrine-primary"></select>
+        <div style="margin:8px 0 6px; font-size:11px; color:#9aa0ad;">Holstered weapon (Hybrid only)</div>
+        <select id="shrine-holstered"></select>
+        <div id="shrine-affinity" class="affinity" style="margin-top:8px;"></div>
+      </div>
+    </div>
+    <div class="panel">
+      <div id="shrine-tutorial"></div>
+      <button id="shrine-tutorial-next" class="stat-btn" style="width:auto; padding:4px 10px; margin-top:6px;">Next tip &raquo;</button>
+    </div>
+    <button id="shrine-commit">SEAL OATH &mdash; ENTER THE ARCHIPELAGO</button>
+  </div>
+
+  <div id="arena" class="screen">
+    <div id="arena-wrap">
+      <canvas id="arena-canvas" width="960" height="540"></canvas>
+      <div id="hud">
+        <div id="room-label"></div>
+        <div id="wave-label"></div>
+        <progress id="hud-hp" max="100" value="100"></progress>
+        <div id="hud-hp-text"></div>
+        <div id="hud-weapon"></div>
+      </div>
+      <div id="hud-combo"></div>
+      <button id="next-room">ENTER NEXT ROOM</button>
+      <div id="run-overlay"></div>
+    </div>
+    <div id="hotbar"></div>
+    <div class="controls">WASD move &middot; LMB/RMB attack &middot; Q swap &middot; 1&ndash;9 skills</div>
+    <div id="guide-box">
+      <div id="guide-portrait">&#129497;</div>
+      <div id="guide-text"></div>
+    </div>
+  </div>
+
+</div>
+<script>window.__TIDES_DATA__ = {"job_lineages": [{"Name": "PH_Mandirigma_J1", "DisplayName": "Pintados Warrior", "CountryOrFaction": "Philippines", "Category": "Job1", "NativeWeaponTag": "Weapon.Type.SEA.Kampilan", "PrimaryStat": "STR", "ScalingFormula": "MeleeDamage = 5 + Scaled(STR) * 0.9; ArmorPen = Scaled(STR) * 0.4%", "StatThresholdReq": "None", "ThresholdBonusEffect": "Native-weapon hits apply Anito Brand: +8% damage per stack, max 3. Pure Path: stat cap 80, +20% threshold potency.", "CorruptedHybridEffect": "None. Lineage skills never corrupt on their own.", "DrawbackOrCost": "Batuk tattoos flare when wielding Occidental arms: -10% evasion while one is equipped.", "LoreFlavor": "Ink of ancestors crawls across his skin, counting every debt of blood."}, {"Name": "PH_Mandirigma_J2", "DisplayName": "Mandirigma Blade-Dancer", "CountryOrFaction": "Philippines", "Category": "Job2", "NativeWeaponTag": "Weapon.Type.SEA.Kampilan", "PrimaryStat": "AGI", "ScalingFormula": "AttackSpeed = 1.0 + Scaled(AGI) * 0.008; Evasion = min(65%, Scaled(AGI) * 0.55%)", "StatThresholdReq": "AGI >= 40", "ThresholdBonusEffect": "Unlocks Arnis Flow: each Native hit reduces next skill cost by 5 Aether. Pure Path keeps 80 cap and +20% potency.", "CorruptedHybridEffect": "None.", "DrawbackOrCost": "Arnis Flow resets if a Foreign-verdict weapon is equipped at combat start.", "LoreFlavor": "She dances where the blade has already been, arriving before the echo."}, {"Name": "PH_Mandirigma_J3", "DisplayName": "Datu of the Anito Host", "CountryOrFaction": "Philippines", "Category": "Job3", "NativeWeaponTag": "Weapon.Type.SEA.Kampilan", "PrimaryStat": "STR", "ScalingFormula": "CounterDamage = 10 + Scaled(RES) * 0.8; MeleeDamage = 8 + Scaled(STR) * 1.0", "StatThresholdReq": "STR >= 55 AND RES >= 45", "ThresholdBonusEffect": "Summons 2 Anito shades each turn while at full Health; shades strike for 40% of Scaled(STR). Pure Path: 80 cap, +20% potency.", "CorruptedHybridEffect": "Shades turn vampiric, siphoning 3% of your MaxHP per summon while CorruptedHybrid is active.", "DrawbackOrCost": "Anito Host requires holding a Native-verdict weapon; shades dissolve otherwise.", "LoreFlavor": "The dead of a hundred islands answer only the drum of his heartbeat."}, {"Name": "PH_Mandirigma_Enh", "DisplayName": "Batuk of the Nine Suns", "CountryOrFaction": "Philippines", "Category": "EnhanceUpgrade", "NativeWeaponTag": "Weapon.Type.SEA.Kampilan", "PrimaryStat": "STR", "ScalingFormula": "Enhance bonus = 12% + (Scaled(STR) - 50) * 0.3% per tattoo rank", "StatThresholdReq": "STR >= 65 (pure) or STR >= 55 (hybrid)", "ThresholdBonusEffect": "Each turn below 40% Health: +9% damage and +5% armor pen, stacking to 9. Pure Path doubles stack rate.", "CorruptedHybridEffect": "Below 25% Health the ninth sun ignites: 12% MaxHP self-burn on each counter.", "DrawbackOrCost": "Once per run; burning the ninth sun permanently seals one other Enhance node this run.", "LoreFlavor": "Nine suns burn beneath her skin; she has fed eight."}, {"Name": "ID_Pendekar_J1", "DisplayName": "Pendekar Initiate", "CountryOrFaction": "Indonesia", "Category": "Job1", "NativeWeaponTag": "Weapon.Type.SEA.Kris", "PrimaryStat": "AGI", "ScalingFormula": "Evasion = min(65%, Scaled(AGI) * 0.6%); CritDamage = 150% + Scaled(AGI) * 0.5%", "StatThresholdReq": "None", "ThresholdBonusEffect": "Breath of Four: first Native hit each turn costs no Aether. Pure Path: 80 cap, +20% potency.", "CorruptedHybridEffect": "None.", "DrawbackOrCost": "Breath of Four fails if Heat exceeds 40 while carrying Occidental arms.", "LoreFlavor": "He breathes with the volcano, slow, patient, and impossible to strike first."}, {"Name": "ID_Pendekar_J2", "DisplayName": "Silat Bayangan Adept", "CountryOrFaction": "Indonesia", "Category": "Job2", "NativeWeaponTag": "Weapon.Type.SEA.Kris", "PrimaryStat": "SPI", "ScalingFormula": "StatusPower = 8 + Scaled(SPI) * 0.75; SpreadRadius = 1 + floor(Scaled(SPI)/40)", "StatThresholdReq": "SPI >= 40", "ThresholdBonusEffect": "Shadow Twin: 20% of evasion events spawn a shadow strike for 50% Scaled(SPI) damage. Pure Path: 80 cap, +20% potency.", "CorruptedHybridEffect": "Shadow Twin may strike you for 12% MaxHP when Backlash procs.", "DrawbackOrCost": "Shadow Twin requires SPI-stat thresholds; disabled entirely on Foreign-verdict pairings.", "LoreFlavor": "Her shadow draws the keris first; the body merely follows."}, {"Name": "ID_Pendekar_J3", "DisplayName": "Pendekar Agung of Inner Wind", "CountryOrFaction": "Indonesia", "Category": "Job3", "NativeWeaponTag": "Weapon.Type.SEA.Kris", "PrimaryStat": "SPI", "ScalingFormula": "TenagaPool = 30 + Scaled(SPI) * 1.2; StatusPower = 10 + Scaled(SPI) * 0.9", "StatThresholdReq": "SPI >= 55 AND AGI >= 45", "ThresholdBonusEffect": "Unleash Tenaga Dalam: next 3 Native skills cost no Aether and ignore +1 CD. Pure Path: 80 cap, +20% potency.", "CorruptedHybridEffect": "Tenaga overflow curses the wielder: Soaked then Shocked chain applies to self.", "DrawbackOrCost": "Tenaga Dalam vents all Heat but locks evasion at 30% for one turn after use.", "LoreFlavor": "The inner wind needs no blade; the blade is merely where it rests."}, {"Name": "ID_Pendekar_Enh", "DisplayName": "Tenaga Dalam Awakening", "CountryOrFaction": "Indonesia", "Category": "EnhanceUpgrade", "NativeWeaponTag": "Weapon.Type.SEA.Kris", "PrimaryStat": "RES", "ScalingFormula": "Regen = 2 + Scaled(RES) * 0.1 Aether per turn", "StatThresholdReq": "RES >= 50", "ThresholdBonusEffect": "Permanent +1 Aether regen per 10 Scaled(RES); immunity to first Backlash each combat. Pure Path: +20% potency.", "CorruptedHybridEffect": "Awakening at 0 Aether instead drains 12% MaxHP once per combat.", "DrawbackOrCost": "Awakening halves MaxHeat venting; Occidental builds pay double.", "LoreFlavor": "He swallowed the crater's breath and now the mountain sleeps inside him."}, {"Name": "MY_Dalang_J1", "DisplayName": "Wayang Puppeteer", "CountryOrFaction": "Malaysia", "Category": "Job1", "NativeWeaponTag": "Weapon.Type.SEA.Kris", "PrimaryStat": "SPI", "ScalingFormula": "CursePower = 6 + Scaled(SPI) * 0.8; CurseDuration = 2 + floor(Scaled(SPI)/45) turns", "StatThresholdReq": "None", "ThresholdBonusEffect": "Puppet Strings: one cursed enemy per combat attacks its allies for 60% damage. Pure Path: 80 cap, +20% potency.", "CorruptedHybridEffect": "None.", "DrawbackOrCost": "Puppet Strings break if the Dalang deals direct damage to the puppet.", "LoreFlavor": "Behind the white screen, every shadow already knows how it dies."}, {"Name": "MY_Dalang_J2", "DisplayName": "Dalang of the Shadow Play", "CountryOrFaction": "Malaysia", "Category": "Job2", "NativeWeaponTag": "Weapon.Type.SEA.Kris", "PrimaryStat": "SPI", "ScalingFormula": "StatusSpread = 2 + floor(Scaled(SPI)/35); CursePower = 8 + Scaled(SPI) * 0.85", "StatThresholdReq": "SPI >= 40", "ThresholdBonusEffect": "Gamelan Curse: cursing a target spreads Curse to enemies within Scaled(SPI) cm. Pure Path: +20% potency.", "CorruptedHybridEffect": "The play turns on its author: spread curses also mark the Dalang.", "DrawbackOrCost": "Spread radius halves while any Occidental weapon is equipped.", "LoreFlavor": "The oil lamp gutters, and the war is restaged with new puppets."}, {"Name": "MY_Dalang_J3", "DisplayName": "Sang Dalang of Semar", "CountryOrFaction": "Malaysia", "Category": "Job3", "NativeWeaponTag": "Weapon.Type.SEA.Kris", "PrimaryStat": "SPI", "ScalingFormula": "CursePower = 12 + Scaled(SPI) * 1.0; AetherCostRefund = min(50%, Scaled(SPI) * 0.5%)", "StatThresholdReq": "SPI >= 60", "ThresholdBonusEffect": "Wayang Ultimatum: rewrite one enemy's targeting each turn; refunded Aether equals refund rate. Pure Path: 80 cap, +20% potency.", "CorruptedHybridEffect": "Semar's laughter: the rewrite may target the Dalang instead on a 5% roll.", "DrawbackOrCost": "Wayang Ultimatum cannot target bosses; bosses resist rewrite for 2 turns after any use.", "LoreFlavor": "Semar, oldest of gods, wears a clown's body and holds the plot in his lap."}, {"Name": "MY_Dalang_Enh", "DisplayName": "Keris Semar's Whisper", "CountryOrFaction": "Malaysia", "Category": "EnhanceUpgrade", "NativeWeaponTag": "Weapon.Type.SEA.Kris", "PrimaryStat": "SPI", "ScalingFormula": "WhisperDamage = 15 + Scaled(SPI) * 0.6 per puppet step", "StatThresholdReq": "SPI >= 55", "ThresholdBonusEffect": "Cursed enemies take bonus damage equal to WhisperDamage per turn spent cursed. Pure Path: +20% potency.", "CorruptedHybridEffect": "The whisper spreads to Soaked allies: 5% chance per turn to curse them instead.", "DrawbackOrCost": "Whisper damage is converted to heat for the wielder at half rate.", "LoreFlavor": "The blade does not cut; it suggests, and flesh agrees."}, {"Name": "TH_NakMuay_J1", "DisplayName": "Nak Muay Boran", "CountryOrFaction": "Thailand", "Category": "Job1", "NativeWeaponTag": "Weapon.Type.SEA.MuayBoran", "PrimaryStat": "STR", "ScalingFormula": "UnarmedDamage = 6 + Scaled(STR) * 0.95; StaggerBuild = Scaled(STR) * 0.5", "StatThresholdReq": "None", "ThresholdBonusEffect": "Eight Limbs: elbows and knees ignore 20% armor. Pure Path: 80 cap, +20% threshold potency.", "CorruptedHybridEffect": "None.", "DrawbackOrCost": "Eight Limbs bonus is halved while holding any two-handed weapon.", "LoreFlavor": "Rope and bone, taught beside the river before the guns came."}, {"Name": "TH_NakMuay_J2", "DisplayName": "Sak Yant Bearer", "CountryOrFaction": "Thailand", "Category": "Job2", "NativeWeaponTag": "Weapon.Type.SEA.MuayBoran", "PrimaryStat": "RES", "ScalingFormula": "MaxHealth = 80 + Scaled(RES) * 4.5; Mitigation = min(40%, Scaled(RES) * 0.35%)", "StatThresholdReq": "RES >= 40", "ThresholdBonusEffect": "Yant Trinisinghe: bullet and curse damage reduced by 15%; yantra glows when Cursed, cleansing 1 stack per turn. Pure Path: +20% potency.", "CorruptedHybridEffect": "The yantra inverts while CorruptedHybrid is active, converting cleansing into self-bleed.", "DrawbackOrCost": "Yant protection voids if the bearer strikes a monk-class enemy.", "LoreFlavor": "The monk's needle sang; now iron asks permission before it lands."}, {"Name": "TH_NakMuay_J3", "DisplayName": "Kru Muay of the Broken Ring", "CountryOrFaction": "Thailand", "Category": "Job3", "NativeWeaponTag": "Weapon.Type.SEA.MuayBoran", "PrimaryStat": "STR", "ScalingFormula": "CounterDamage = 12 + Scaled(RES) * 0.9; UnarmedDamage = 10 + Scaled(STR) * 1.05", "StatThresholdReq": "STR >= 55 AND RES >= 45", "ThresholdBonusEffect": "Wai Kru Stance: counter-attacks deal +25% and vent 10 Heat per counter. Pure Path: 80 cap, +20% potency.", "CorruptedHybridEffect": "The Broken Ring accepts no fouls: counters also cost 5% MaxHP.", "DrawbackOrCost": "Wai Kru must be performed turn one of combat or the stance gains nothing this fight.", "LoreFlavor": "He built his ring from wrecked cannon carriages and never lost in it."}, {"Name": "TH_NakMuay_Enh", "DisplayName": "Hanuman Ascension Rite", "CountryOrFaction": "Thailand", "Category": "EnhanceUpgrade", "NativeWeaponTag": "Weapon.Type.SEA.MuayBoran", "PrimaryStat": "AGI", "ScalingFormula": "LeapDamage = 18 + Scaled(AGI) * 0.9; EvasionBonus = min(15%, Scaled(AGI) * 0.15%)", "StatThresholdReq": "AGI >= 55", "ThresholdBonusEffect": "Hanuman Presents the Ring: leaping knee strike, ignores armor, chains into a second strike on Cursed targets. Pure Path: +20% potency.", "CorruptedHybridEffect": "Hanuman's leap may misfire on Backlash, striking the wielder for 12% MaxHP.", "DrawbackOrCost": "Once per combat; second strike requires the target already Cursed.", "LoreFlavor": "The monkey god only lends his leap to those who bow first."}, {"Name": "VN_CoLoa_J1", "DisplayName": "Co Loa Crossbowman", "CountryOrFaction": "Vietnam", "Category": "Job1", "NativeWeaponTag": "Weapon.Type.SEA.Crossbow", "PrimaryStat": "AGI", "ScalingFormula": "BoltDamage = 7 + Scaled(AGI) * 0.9; ReloadSpeed = 1.0 + Scaled(AGI) * 0.006", "StatThresholdReq": "None", "ThresholdBonusEffect": "Triple Bolt: every third Native shot fires an extra bronze bolt at 50% damage. Pure Path: 80 cap, +20% potency.", "CorruptedHybridEffect": "None.", "DrawbackOrCost": "Triple Bolt stalls while Heat exceeds 60 on any equipped Occidental arm.", "LoreFlavor": "Bronze from the turtle god's shell still hums in the trigger guard."}, {"Name": "VN_CoLoa_J2", "DisplayName": "Kim Quy Marksman", "CountryOrFaction": "Vietnam", "Category": "Job2", "NativeWeaponTag": "Weapon.Type.SEA.Crossbow", "PrimaryStat": "AGI", "ScalingFormula": "CritChance = 10% + Scaled(AGI) * 0.25%; CritDamage = 150% + Scaled(AGI) * 0.5%", "StatThresholdReq": "AGI >= 40", "ThresholdBonusEffect": "Turtle-Shell Sight: crits mark targets Soaked if fired from water terrain. Pure Path: +20% potency.", "CorruptedHybridEffect": "The turtle's blessing cracks on Backlash: next crit instead self-damages 12% MaxHP.", "DrawbackOrCost": "Sight bonus requires standing still the prior turn.", "LoreFlavor": "He aims the way the golden turtle taught: once, and without mercy."}, {"Name": "VN_CoLoa_J3", "DisplayName": "Arrowstorm of Saint Giong", "CountryOrFaction": "Vietnam", "Category": "Job3", "NativeWeaponTag": "Weapon.Type.SEA.Crossbow", "PrimaryStat": "AGI", "ScalingFormula": "StormDamage = 4 + Scaled(AGI) * 0.5 per bolt; BoltCount = 3 + floor(Scaled(AGI)/20)", "StatThresholdReq": "AGI >= 55 AND SPI >= 40", "ThresholdBonusEffect": "Giong's Volley: iron-bolt rain over a zone; bolts Shock Soaked targets instantly. Pure Path: 80 cap, +20% potency.", "CorruptedHybridEffect": "The storm cannot tell friend from iron horse: bolts graze allies for 20% damage.", "DrawbackOrCost": "Volley consumes the entire Aether pool and roots the archer for one turn.", "LoreFlavor": "The boy who became a giant loosed the sky; this is the echo."}, {"Name": "VN_CoLoa_Enh", "DisplayName": "Bronze Bolt Rite", "CountryOrFaction": "Vietnam", "Category": "EnhanceUpgrade", "NativeWeaponTag": "Weapon.Type.SEA.Crossbow", "PrimaryStat": "AGI", "ScalingFormula": "BoltArmorPen = 15% + (Scaled(AGI) - 50) * 0.4%", "StatThresholdReq": "AGI >= 50", "ThresholdBonusEffect": "Bronze bolts shred 1 armor stack per hit and count as lightning for the combo chain. Pure Path: +20% potency.", "CorruptedHybridEffect": "Ritual bronze frays on Backlash: bolts lose penetration for the rest of combat.", "DrawbackOrCost": "Rite consumes 1 bronze ingot per combat; ingots are a run currency.", "LoreFlavor": "Melt the drum, cast the bolt, remember the song while it flies."}, {"Name": "KH_Bokator_J1", "DisplayName": "Bokator Novice", "CountryOrFaction": "Cambodia", "Category": "Job1", "NativeWeaponTag": "Weapon.Type.SEA.Bokator", "PrimaryStat": "RES", "ScalingFormula": "MaxHealth = 80 + Scaled(RES) * 4.0; GrappleControl = Scaled(RES) * 0.6", "StatThresholdReq": "None", "ThresholdBonusEffect": "Stone Gate Grip: grappled enemies take +15% damage from all sources. Pure Path: 80 cap, +20% potency.", "CorruptedHybridEffect": "None.", "DrawbackOrCost": "Grip breaks if the wielder swaps weapons mid-grapple.", "LoreFlavor": "Carved on Angkor's walls: the kick that ends the lion."}, {"Name": "KH_Bokator_J2", "DisplayName": "Bokator Kru of the Stone Gate", "CountryOrFaction": "Cambodia", "Category": "Job2", "NativeWeaponTag": "Weapon.Type.SEA.Bokator", "PrimaryStat": "STR", "ScalingFormula": "ThrowDamage = 10 + Scaled(STR) * 0.85; Mitigation = min(35%, Scaled(RES) * 0.3%)", "StatThresholdReq": "STR >= 40", "ThresholdBonusEffect": "Kru's Command: throwing a Cursed enemy ruptures it into Bleed at 2x tick rate. Pure Path: +20% potency.", "CorruptedHybridEffect": "The Gate swings both ways on Backlash: throws cost 12% MaxHP once per combat.", "DrawbackOrCost": "Command requires an unbroken grapple; thrown targets must be grappled first.", "LoreFlavor": "He teaches children the lion kick beneath the very wall that survived."}, {"Name": "KH_Bokator_J3", "DisplayName": "Hanuman-Sworn Bokator Master", "CountryOrFaction": "Cambodia", "Category": "Job3", "NativeWeaponTag": "Weapon.Type.SEA.Bokator", "PrimaryStat": "STR", "ScalingFormula": "ThrowDamage = 14 + Scaled(STR) * 1.0; CounterDamage = 10 + Scaled(RES) * 0.7", "StatThresholdReq": "STR >= 55 AND RES >= 50", "ThresholdBonusEffect": "Stone Guardian: while grappled or grappling, take 25% less damage and counter automatically. Pure Path: 80 cap, +20% potency.", "CorruptedHybridEffect": "The guardian petrifies: counters still fire but the master cannot move next turn.", "DrawbackOrCost": "Guardian stance ends if the master uses a ranged weapon that turn.", "LoreFlavor": "The oath predates the empire; the empire fell; the oath did not."}, {"Name": "KH_Bokator_Enh", "DisplayName": "Stone Guardian Stance", "CountryOrFaction": "Cambodia", "Category": "EnhanceUpgrade", "NativeWeaponTag": "Weapon.Type.SEA.Bokator", "PrimaryStat": "RES", "ScalingFormula": "StanceMitigation = 20% + (Scaled(RES) - 50) * 0.3%", "StatThresholdReq": "RES >= 55", "ThresholdBonusEffect": "Root like the temple: immune to stagger and knockback; melee attackers take Scaled(RES) * 0.5 retaliation. Pure Path: +20% potency.", "CorruptedHybridEffect": "Rooted too well on Backlash: stance cannot be exited for 2 turns.", "DrawbackOrCost": "Stance halves evasion while active.", "LoreFlavor": "Be the doorway, and let the enemy break upon the lintel."}, {"Name": "EU_Templar_J1", "DisplayName": "Templar Squire", "CountryOrFaction": "Europe", "Category": "Job1", "NativeWeaponTag": "Weapon.Type.Occidental.Clockwork", "PrimaryStat": "RES", "ScalingFormula": "MaxHeat = 60 + Scaled(RES) * 1.0; MeleeDamage = 5 + Scaled(STR) * 0.8", "StatThresholdReq": "None", "ThresholdBonusEffect": "Wound-Spring Discipline: taking damage winds the spring, +5% damage next turn per 10% Health lost. Pure Path: 80 cap, +20% potency.", "CorruptedHybridEffect": "None.", "DrawbackOrCost": "Spring overwinds above 100 Heat: self-stagger for one turn.", "LoreFlavor": "God winds the mainspring; the squire only oils the joints."}, {"Name": "EU_Templar_J2", "DisplayName": "Gearwarden Templar", "CountryOrFaction": "Europe", "Category": "Job2", "NativeWeaponTag": "Weapon.Type.Occidental.Clockwork", "PrimaryStat": "STR", "ScalingFormula": "MeleeDamage = 8 + Scaled(STR) * 0.9; ArmorPen = Scaled(STR) * 0.45%", "StatThresholdReq": "STR >= 40", "ThresholdBonusEffect": "Escapement Guard: block converts 30% of blocked damage into Heat as stored weapon energy. Pure Path: +20% potency.", "CorruptedHybridEffect": "SEA weapons gum the gears on Backlash: guard stores damage but releases it as self-heat.", "DrawbackOrCost": "Stored Heat dissipates at half the normal vent rate.", "LoreFlavor": "Each gear a psalm; each psalm exactly fourteen teeth."}, {"Name": "EU_Templar_J3", "DisplayName": "Grand Cogmarshal", "CountryOrFaction": "Europe", "Category": "Job3", "NativeWeaponTag": "Weapon.Type.Occidental.Clockwork", "PrimaryStat": "RES", "ScalingFormula": "MaxHealth = 80 + Scaled(RES) * 4.2; VentRate = 10 + Scaled(RES) * 0.3 Heat/turn", "StatThresholdReq": "RES >= 55 AND STR >= 45", "ThresholdBonusEffect": "Order of the Balanced Wheel: at 0 Heat, all Clockwork damage +25% and cooldowns tick twice. Pure Path: 80 cap, +20% potency.", "CorruptedHybridEffect": "The wheel seizes on Backlash: cooldowns freeze for a turn instead of doubling.", "DrawbackOrCost": "Balanced Wheel inverts above 80 Heat: all Clockwork damage -25%.", "LoreFlavor": "The Marshal's armor has never been wound by mortal hands."}, {"Name": "EU_Templar_Enh", "DisplayName": "Rite of the Balanced Escapement", "CountryOrFaction": "Europe", "Category": "EnhanceUpgrade", "NativeWeaponTag": "Weapon.Type.Occidental.Clockwork", "PrimaryStat": "RES", "ScalingFormula": "HeatToDamage = Scaled(RES) * 0.4% per 10 Heat spent", "StatThresholdReq": "RES >= 50", "ThresholdBonusEffect": "Vent-to-Volley: manually venting Heat converts it into a shockwave dealing HeatToDamage. Pure Path: +20% potency.", "CorruptedHybridEffect": "The escapement slips: the shockwave also staggers the templar.", "DrawbackOrCost": "Cannot vent below 20 Heat while the Rite is armed.", "LoreFlavor": "Pressure is only prayer in a mechanical grammar."}, {"Name": "US_Gunslinger_J1", "DisplayName": "Trail Drifter", "CountryOrFaction": "America", "Category": "Job1", "NativeWeaponTag": "Weapon.Type.Occidental.Powder", "PrimaryStat": "AGI", "ScalingFormula": "ShotDamage = 6 + Scaled(AGI) * 0.85; ReloadSpeed = 1.0 + Scaled(AGI) * 0.007", "StatThresholdReq": "None", "ThresholdBonusEffect": "Dust Reading: +10% crit chance against Soaked or Bleeding targets. Pure Path: 80 cap, +20% potency.", "CorruptedHybridEffect": "None.", "DrawbackOrCost": "Dust Reading requires firing from cover or crouch the prior turn.", "LoreFlavor": "He reads dust like scripture and collects debts at dawn."}, {"Name": "US_Gunslinger_J2", "DisplayName": "Iron-Sight Preacher", "CountryOrFaction": "America", "Category": "Job2", "NativeWeaponTag": "Weapon.Type.Occidental.Powder", "PrimaryStat": "AGI", "ScalingFormula": "CritDamage = 150% + Scaled(AGI) * 0.55%; ShotDamage = 8 + Scaled(AGI) * 0.9", "StatThresholdReq": "AGI >= 40", "ThresholdBonusEffect": "Sermon of Lead: each consecutive hit on the same target adds +6% damage, resetting on miss. Pure Path: +20% potency.", "CorruptedHybridEffect": "The sermon turns heretical: consecutive hits also fan the wielder's Heat by 15 per shot.", "DrawbackOrCost": "Sermon breaks if SwapActiveWeapon is used mid-combat.", "LoreFlavor": "His gun is a pulpit and every bullet a verse."}, {"Name": "US_Gunslinger_J3", "DisplayName": "Ghost-Loaded Legend", "CountryOrFaction": "America", "Category": "Job3", "NativeWeaponTag": "Weapon.Type.Occidental.Powder", "PrimaryStat": "AGI", "ScalingFormula": "FanDamage = 3 + Scaled(AGI) * 0.45 per shot; ShotsPerFan = 4 + floor(Scaled(AGI)/25)", "StatThresholdReq": "AGI >= 55 AND RES >= 40", "ThresholdBonusEffect": "Ghost Load: one magazine per combat fires without consuming ammo and ignores armor. Pure Path: 80 cap, +20% potency.", "CorruptedHybridEffect": "The ghost loads something else on Backlash: the unfired chamber detonates for 12% MaxHP.", "DrawbackOrCost": "Ghost Load cannot target the same enemy twice in one combat.", "LoreFlavor": "They say he died once; the ghost kept his hands and his habit of winning."}, {"Name": "US_Gunslinger_Enh", "DisplayName": "Dust-Devil Draw", "CountryOrFaction": "America", "Category": "EnhanceUpgrade", "NativeWeaponTag": "Weapon.Type.Occidental.Powder", "PrimaryStat": "AGI", "ScalingFormula": "Initiative = 20 + Scaled(AGI) * 0.5; DrawDamage = 12 + Scaled(AGI) * 0.8", "StatThresholdReq": "AGI >= 50", "ThresholdBonusEffect": "Combat openers from swap: first shot after SwapActiveWeapon deals DrawDamage and cannot miss. Pure Path: +20% potency.", "CorruptedHybridEffect": "The devil takes his cut: opener shots on Foreign weapons cost 5% MaxHP.", "DrawbackOrCost": "Bonus scales down 20% for each SEA-tagged skill in the current loadout.", "LoreFlavor": "In the dust-devil's spin there is exactly one clean shot."}, {"Name": "PH_Mandirigma_Enh2", "DisplayName": "Rajah Mandala Apotheosis", "CountryOrFaction": "Philippines", "Category": "EnhanceUpgrade", "NativeWeaponTag": "Weapon.Type.SEA.Kampilan", "PrimaryStat": "STR", "ScalingFormula": "MandalaPulse = 20 + (Scaled(STR) - 50) * 0.5% AoE per blood-oath tier", "StatThresholdReq": "STR >= 70 (pure) or STR >= 58 (hybrid)", "ThresholdBonusEffect": "Blood-oath sigils orbit the wielder, cleaving adjacent tiles each turn; at 80 raw STR the mandala ignores 35% plate. Pure Path: +20% potency.", "CorruptedHybridEffect": "With Occidental weapons the mandala drinks from the wielder: each pulse self-inflicts 12% MaxHP backlash damage and brands an adjacent ally Cursed.", "DrawbackOrCost": "Seals one Job2 node permanently for the run; the mandala cannot be extinguished once lit.", "LoreFlavor": "He swore the oath on nine suns and became the tenth."}, {"Name": "ID_Pendekar_Enh2", "DisplayName": "Sanggabuana Pusaka Oath", "CountryOrFaction": "Indonesia", "Category": "EnhanceUpgrade", "NativeWeaponTag": "Weapon.Type.SEA.Kris", "PrimaryStat": "SPI", "ScalingFormula": "PusakaWrath = 25 + Scaled(SPI) * 0.7; CurseStacks = 2 + floor(Scaled(SPI)/40)", "StatThresholdReq": "SPI >= 65 (pure) or SPI >= 55 (hybrid)", "ThresholdBonusEffect": "The heirloom keris wakes: its flame-shadow strikes twice and every Anito Curse applied spreads on kill. Pure Path: +20% potency.", "CorruptedHybridEffect": "With Occidental weapons the pusaka demands tribute: 12% MaxHP backlash per awakening, and half of all curse damage rebounds onto the wielder's party.", "DrawbackOrCost": "Once awakened, the keris cannot be holstered for the rest of combat.", "LoreFlavor": "The blade bowed to no sultan; why should it bow to you?"}, {"Name": "TH_NakMuay_Enh2", "DisplayName": "Sak Yant Yoke of the Tiger", "CountryOrFaction": "Thailand", "Category": "EnhanceUpgrade", "NativeWeaponTag": "Weapon.Type.SEA.MuayBoran", "PrimaryStat": "STR", "ScalingFormula": "TigerGuard = 18% + Scaled(STR) * 0.2% mitigation; CounterDmg = 30% + Scaled(STR) * 0.4%", "StatThresholdReq": "STR >= 60 (pure) or STR >= 52 (hybrid)", "ThresholdBonusEffect": "Yant ink hardens into a tiger-spirit yoke: counters stagger chargers and each counter grants +1 Spirit Momentum. Pure Path: +20% potency.", "CorruptedHybridEffect": "With Occidental weapons the yant ink smears: counters misfire and the wielder bleeds 12% MaxHP whenever Steam Heat exceeds 70.", "DrawbackOrCost": "Blessing fades if the bearer strikes a downed foe; the monk's oath is binding.", "LoreFlavor": "The tiger wears him now; the tattoo only borrows the skin."}, {"Name": "VN_CoLoa_Enh2", "DisplayName": "Golden Turtle Covenant", "CountryOrFaction": "Vietnam", "Category": "EnhanceUpgrade", "NativeWeaponTag": "Weapon.Type.SEA.Crossbow", "PrimaryStat": "AGI", "ScalingFormula": "TideVolley = 3 + floor((Scaled(AGI) - 50) / 15) bolts; VolleyDmg = 110% + Scaled(AGI) * 0.5%", "StatThresholdReq": "AGI >= 65 (pure) or AGI >= 55 (hybrid)", "ThresholdBonusEffect": "The Turtle God's claw strikes as a 4-bolt tide fan; all bolts count as Soaked for the combo chain. Pure Path: +20% potency.", "CorruptedHybridEffect": "With Occidental firearms the covenant soured: the fan misfires into a 360-degree burst, dealing 12% MaxHP backlash and soaking the shooter.", "DrawbackOrCost": "Covenant bolts must be forged from a submerged altar; regular quivers jam.", "LoreFlavor": "The lake gave back the sword once; it does not give twice."}], "weapons": [{"Name": "W_Phil_Kampilan_RiverDatu", "DisplayName": "Kampilan of the River Datu", "CountryOrFaction": "Philippines", "Category": "Weapon", "NativeWeaponTag": "Weapon.Type.SEA.Blade.Kampilan", "PrimaryStat": "STR", "ScalingFormula": "Damage = 9 + Scaled(STR) * 0.95; Cleaves hit 2 targets", "StatThresholdReq": "STR >= 35", "ThresholdBonusEffect": "Crocodile Bite: cleave leaves Bleed stacks equal to half Scaled(STR)/10 on both targets.", "CorruptedHybridEffect": "On SEA skills: bite turns inward, 12% MaxHP self-bleed on 25% Backlash rolls.", "DrawbackOrCost": "Two-handed; cannot pair with off-hand artifacts that grant evasion.", "LoreFlavor": "The crocodile spirit agreed to one more war."}, {"Name": "W_Phil_Barong_LeafBlade", "DisplayName": "Barong Leaf-Blade", "CountryOrFaction": "Philippines", "Category": "Weapon", "NativeWeaponTag": "Weapon.Type.SEA.Blade.Barong", "PrimaryStat": "AGI", "ScalingFormula": "Damage = 7 + Scaled(AGI) * 0.9; AttackSpeed = 1.1 + Scaled(AGI) * 0.005", "StatThresholdReq": "AGI >= 30", "ThresholdBonusEffect": "Leaf-Fall: hits from behind apply Cursed if the target is already Bleeding.", "CorruptedHybridEffect": "On SEA skills: the leaf falls on the wielder, 12% MaxHP self-curse on Backlash.", "DrawbackOrCost": "Short reach: -15% damage at range 2 or greater.", "LoreFlavor": "Widen the leaf, said the smith, and let the moro-moro end quickly."}, {"Name": "W_Phil_Baston_Pair", "DisplayName": "Rattan Baston Pair", "CountryOrFaction": "Philippines", "Category": "Weapon", "NativeWeaponTag": "Weapon.Type.SEA.Fist.Baston", "PrimaryStat": "AGI", "ScalingFormula": "Damage = 5 + Scaled(AGI) * 0.8; ComboHits = 2 + floor(Scaled(AGI)/30)", "StatThresholdReq": "AGI >= 25", "ThresholdBonusEffect": "Sinawali Weave: full combo weaves a Shock-ready charge if any enemy in range is Soaked.", "CorruptedHybridEffect": "On SEA skills: the weave snags the wielder, stunning 1 turn on Backlash.", "DrawbackOrCost": "Rattan splinters after 30 combos per combat: damage -10% until combat ends.", "LoreFlavor": "No blood on the sticks; the lesson is in the wrists."}, {"Name": "W_ID_Keris_WovenFate", "DisplayName": "Keris of Woven Fate", "CountryOrFaction": "Indonesia", "Category": "Weapon", "NativeWeaponTag": "Weapon.Type.SEA.Blade.Keris", "PrimaryStat": "SPI", "ScalingFormula": "Damage = 6 + Scaled(SPI) * 0.85; CurseDuration = 2 + floor(Scaled(SPI)/45)", "StatThresholdReq": "SPI >= 35", "ThresholdBonusEffect": "Woven Threads: each cursed enemy strengthens the next curse by 10%, stacking to 5.", "CorruptedHybridEffect": "On SEA skills: fate weaves the wielder in, curses mark allies on Backlash.", "DrawbackOrCost": "Must be fed incense smoke once per run or curse duration halves.", "LoreFlavor": "The smith forged seven fates into the pamor; two are still hungry."}, {"Name": "W_ID_Rencong_AcehSteel", "DisplayName": "Rencong of Aceh Steel", "CountryOrFaction": "Indonesia", "Category": "Weapon", "NativeWeaponTag": "Weapon.Type.SEA.Blade.Rencong", "PrimaryStat": "AGI", "ScalingFormula": "Damage = 7 + Scaled(AGI) * 0.88; FirstStrikeDamage = x2 on combat opener", "StatThresholdReq": "AGI >= 30", "ThresholdBonusEffect": "Lillas Safiya Oath: combat openers ignore armor and stagger shields.", "CorruptedHybridEffect": "On SEA skills: the oath demands a price, 12% MaxHP on Backlash openers.", "DrawbackOrCost": "Openers only; -20% damage for the rest of turn one.", "LoreFlavor": "In the name of God, the first cut is the honest one."}, {"Name": "W_MY_Tekpi_Truncheon", "DisplayName": "Tekpi Truncheon Blades", "CountryOrFaction": "Malaysia", "Category": "Weapon", "NativeWeaponTag": "Weapon.Type.SEA.Blade.Tekpi", "PrimaryStat": "STR", "ScalingFormula": "Damage = 6 + Scaled(STR) * 0.82; ParryWindow = 0.2 + Scaled(RES) * 0.002s", "StatThresholdReq": "STR >= 30", "ThresholdBonusEffect": "Trident Guard: successful parries counter for 60% damage and curse the attacker.", "CorruptedHybridEffect": "On SEA skills: the guard slips on Backlash, parry fails and self-damages 12% MaxHP.", "DrawbackOrCost": "Parry window halves against firearms.", "LoreFlavor": "Three prongs: for the body, the blade, and the bad intention."}, {"Name": "W_MY_Sarong_Lash", "DisplayName": "Silat Sarong Lash", "CountryOrFaction": "Malaysia", "Category": "Weapon", "NativeWeaponTag": "Weapon.Type.SEA.Flexible.SarongLash", "PrimaryStat": "AGI", "ScalingFormula": "Damage = 4 + Scaled(AGI) * 0.7; ReachBonus = 1 tile; SnareChance = 30% + Scaled(AGI) * 0.2%", "StatThresholdReq": "AGI >= 30", "ThresholdBonusEffect": "Cloth Snare: snared enemies lose evasion and count as Soaked for one turn.", "CorruptedHybridEffect": "On SEA skills: the cloth coils back, snaring the wielder on Backlash.", "DrawbackOrCost": "Cannot snare armored or automaton-class enemies.", "LoreFlavor": "He fights in the clothes he prays in; both are traps."}, {"Name": "W_TH_Daab_Song_Mue", "DisplayName": "Daab Song Mue Twin Swords", "CountryOrFaction": "Thailand", "Category": "Weapon", "NativeWeaponTag": "Weapon.Type.SEA.Blade.Daab", "PrimaryStat": "AGI", "ScalingFormula": "Damage = 6 + Scaled(AGI) * 0.85 per sword; AttackSpeed = 1.2 + Scaled(AGI) * 0.005", "StatThresholdReq": "AGI >= 35", "ThresholdBonusEffect": "Dual Yantra: every second hit brands a yantra; 3 brands detonate for Scaled(SPI) * 0.6 damage.", "CorruptedHybridEffect": "On SEA skills: the yantra brands the wielder, detonating for 12% MaxHP on Backlash.", "DrawbackOrCost": "Cannot block while both swords are drawn.", "LoreFlavor": "One sword for the enemy, one for the ghost behind him."}, {"Name": "W_VN_CoLoa_Crossbow", "DisplayName": "Co Loa Repeating Crossbow", "CountryOrFaction": "Vietnam", "Category": "Weapon", "NativeWeaponTag": "Weapon.Type.SEA.Crossbow.Repeating", "PrimaryStat": "AGI", "ScalingFormula": "Damage = 8 + Scaled(AGI) * 0.9; BoltCapacity = 5 + floor(Scaled(AGI)/25)", "StatThresholdReq": "AGI >= 35", "ThresholdBonusEffect": "Bronze Cascade: bolts hit in sequence, each +5% damage up to a full magazine.", "CorruptedHybridEffect": "On SEA skills: the cascade jams, bolts scatter and graze the wielder on Backlash.", "DrawbackOrCost": "Reloading takes a full turn; dropping the magazine forfeits remaining bolts.", "LoreFlavor": "An Duong Vuong's arsenal, reissued for a war two millennia late."}, {"Name": "W_KH_Dambong_Veng", "DisplayName": "Bokator Long Staff (Dambong Veng)", "CountryOrFaction": "Cambodia", "Category": "Weapon", "NativeWeaponTag": "Weapon.Type.SEA.Polearm.Staff", "PrimaryStat": "STR", "ScalingFormula": "Damage = 7 + Scaled(STR) * 0.85; SweepKnockdown = 35% + Scaled(STR) * 0.25%", "StatThresholdReq": "STR >= 30", "ThresholdBonusEffect": "Temple Sweep: knockdowns break grapples and stagger adjacent enemies.", "CorruptedHybridEffect": "On SEA skills: the staff sweeps its owner's legs on Backlash.", "DrawbackOrCost": "Awkward indoors: -20% damage in corridor tiles.", "LoreFlavor": "A tree limb from the temple grounds, still refusing to be furniture."}, {"Name": "W_EU_CogLongsword", "DisplayName": "Clockwork Cog-Longsword", "CountryOrFaction": "Europe", "Category": "Weapon", "NativeWeaponTag": "Weapon.Type.Occidental.Clockwork.Longsword", "PrimaryStat": "STR", "ScalingFormula": "Damage = 8 + Scaled(STR) * 0.9; MotorDamage = +Scaled(RES) * 0.3 when spun", "StatThresholdReq": "STR >= 35", "ThresholdBonusEffect": "Spinning Guard: 20 Heat spins the blade; parries deal MotorDamage automatically.", "CorruptedHybridEffect": "On Occidental skills: pristine. On SEA skills: backlash gums the motor.", "DrawbackOrCost": "Consumes 5 Heat per parry; silent when unspun.", "LoreFlavor": "The chapter forged psalms into the fuller, fourteen teeth per verse."}, {"Name": "W_EU_ArcLance", "DisplayName": "Templar Arc-Lance", "CountryOrFaction": "Europe", "Category": "Weapon", "NativeWeaponTag": "Weapon.Type.Occidental.Clockwork.ArcLance", "PrimaryStat": "SPI", "ScalingFormula": "Damage = 10 + Scaled(SPI) * 0.8; ChainCount = 2 + floor(Scaled(SPI)/40)", "StatThresholdReq": "SPI >= 35", "ThresholdBonusEffect": "Judgment Arc: lightning chains to Soaked targets instantly, Shocking them.", "CorruptedHybridEffect": "On Occidental skills: pristine. On SEA skills: the arc grounds through the wielder.", "DrawbackOrCost": "Generates 25 Heat per shot; the capacitor hisses above 90 Heat.", "LoreFlavor": "Excommunication, delivered at forty paces per second."}, {"Name": "W_EU_Alembic_Rifle", "DisplayName": "Steam-Alchemist Alembic Rifle", "CountryOrFaction": "Europe", "Category": "Weapon", "NativeWeaponTag": "Weapon.Type.Occidental.Alchemical.AlembicRifle", "PrimaryStat": "SPI", "ScalingFormula": "Damage = 7 + Scaled(SPI) * 0.85; FlaskSplash radius = 1 + floor(Scaled(SPI)/50)", "StatThresholdReq": "SPI >= 35", "ThresholdBonusEffect": "Reagent Chamber: load alchemical rounds; Soak rounds drench a 3-tile zone.", "CorruptedHybridEffect": "On Occidental skills: pristine. On SEA skills: reagents sour, splashing the shooter.", "DrawbackOrCost": "Aether rounds cost Aether instead of ammo at 1.5x rate.", "LoreFlavor": "Distilled in Prague, cursed in Manila, returned by post."}, {"Name": "W_US_Peacemaker_Widowmaker", "DisplayName": "Widowmaker Peacemaker", "CountryOrFaction": "America", "Category": "Weapon", "NativeWeaponTag": "Weapon.Type.Occidental.Firearm.Revolver", "PrimaryStat": "AGI", "ScalingFormula": "Damage = 9 + Scaled(AGI) * 0.95; FanTheCount = 6 chambers", "StatThresholdReq": "AGI >= 35", "ThresholdBonusEffect": "Fan the Hammer: dump all 6 chambers in one action, accuracy -10% per shot after the second.", "CorruptedHybridEffect": "On Occidental skills: pristine. On SEA skills: the cylinder spits lead back at the hand.", "DrawbackOrCost": "Fan-the-Hammer generates 15 Heat; full reload costs a turn.", "LoreFlavor": "Six answers to six questions, and no appeal."}, {"Name": "W_US_Repeater_Brass", "DisplayName": "Frontier Brass Repeater", "CountryOrFaction": "America", "Category": "Weapon", "NativeWeaponTag": "Weapon.Type.Occidental.Firearm.Carbine", "PrimaryStat": "AGI", "ScalingFormula": "Damage = 6 + Scaled(AGI) * 0.8; Capacity = 12; SustainFire accuracy drift -2%/shot", "StatThresholdReq": "AGI >= 30", "ThresholdBonusEffect": "Brass Rain: sustained fire on one target applies Bleed on the 4th consecutive hit.", "CorruptedHybridEffect": "On Occidental skills: pristine. On SEA skills: the action fouls with cursed powder.", "DrawbackOrCost": "Drift resets on aim action; firing blind doubles drift.", "LoreFlavor": "The railroad brought this one; it never went back."}, {"Name": "W_US_Gatling_Hand", "DisplayName": "Purge-Hand Gatling", "CountryOrFaction": "America", "Category": "Weapon", "NativeWeaponTag": "Weapon.Type.Occidental.Firearm.Gatling", "PrimaryStat": "STR", "ScalingFormula": "Damage = 4 + Scaled(STR) * 0.55 per round; RoundsPerAction = 8 + floor(Scaled(RES)/20)", "StatThresholdReq": "STR >= 40", "ThresholdBonusEffect": "Revival Tent Revival: suppresses an area, enemies inside lose 25% evasion.", "CorruptedHybridEffect": "On Occidental skills: pristine. On SEA skills: the crank backfires, 25% Backlash stakes.", "DrawbackOrCost": "+40 Heat per action; movement speed halved while carried.", "LoreFlavor": "Dr. Gatling meant it to end wars; it mostly ended afternoons."}, {"Name": "W_EU_Galvanic_Flask_Array", "DisplayName": "Galvanic Flask Array", "CountryOrFaction": "Europe", "Category": "Weapon", "NativeWeaponTag": "Weapon.Type.Occidental.Alchemical.FlaskArray", "PrimaryStat": "SPI", "ScalingFormula": "Damage = 5 + Scaled(SPI) * 0.75; ZoneSoak = 2 tiles per flask", "StatThresholdReq": "SPI >= 30", "ThresholdBonusEffect": "Bench Chemistry: throwing two flasks in one turn chains Shock into the soaked zone.", "CorruptedHybridEffect": "On Occidental skills: pristine. On SEA skills: volatile pitch, Backlash shatters all flasks in the satchel.", "DrawbackOrCost": "Flasks are consumed on throw; satchel holds 4 per combat.", "LoreFlavor": "The alchemist labels them 'rain' so customs waves them through."}, {"Name": "WPN_SEA_KalisOfSulu", "DisplayName": "Kalis of the Sulu Tides", "CountryOrFaction": "Philippines", "Category": "Weapon", "NativeWeaponTag": "Weapon.Type.SEA.Blade.Kris", "PrimaryStat": "AGI", "ScalingFormula": "18 + (1.35 * AGI)", "StatThresholdReq": "AGI >= 25", "ThresholdBonusEffect": "Every 3rd consecutive melee strike inflicts Soaked and grants +1 Spirit Momentum.", "CorruptedHybridEffect": "When used with Occidental ballistic skills, fires pressurized brine-arcs that shock self and target for 15% Spirit damage.", "DrawbackOrCost": "Low parry mitigation (-15% block efficiency against heavy hammers).", "LoreFlavor": "Forged with wave-patterned pamor iron tempered in Mindanao saltwater and ancestral ash."}, {"Name": "WPN_SEA_KerisPusaka", "DisplayName": "Keris Pusaka of Mataram", "CountryOrFaction": "Indonesia", "Category": "Weapon", "NativeWeaponTag": "Weapon.Type.SEA.Blade.Keris", "PrimaryStat": "SPI", "ScalingFormula": "15 + (1.45 * SPI)", "StatThresholdReq": "SPI >= 25", "ThresholdBonusEffect": "Backstabs apply 2 stacks of Anito Curse and ignore 25% of target Spirit resistance.", "CorruptedHybridEffect": "Slotting into Euro-American firearm skills turns bullets into wailing soul-needles that pierce cover but drain 4 HP per shot.", "DrawbackOrCost": "Requires 1 Spirit Momentum to unsheathe at full base damage.", "LoreFlavor": "An heirloom dagger housing a bound guardian spirit that hungers for ironclad blood."}, {"Name": "WPN_SEA_BarongLeafBlade", "DisplayName": "Tausug Heavy Barong", "CountryOrFaction": "Philippines", "Category": "Weapon", "NativeWeaponTag": "Weapon.Type.SEA.Blade.Barong", "PrimaryStat": "STR", "ScalingFormula": "24 + (1.50 * STR)", "StatThresholdReq": "STR >= 25", "ThresholdBonusEffect": "Heavy cleaves shatter 30% of enemy Armor Break gauge on hit.", "CorruptedHybridEffect": "Pairing with Clockwork siege skills superheats the leaf-blade, adding +35% Scorched buildup with a 25% self-burn backlash.", "DrawbackOrCost": "1.2 tile max reach; cannot target airborne enemies.", "LoreFlavor": "Thick-spined leaf blade engineered to shear cleanly through colonial steel cuirasses."}, {"Name": "WPN_SEA_KardChuekWraps", "DisplayName": "Sacred Kard Chuek Hemp Wraps", "CountryOrFaction": "Thailand", "Category": "Weapon", "NativeWeaponTag": "Weapon.Type.SEA.Fist.KardChuek", "PrimaryStat": "STR", "ScalingFormula": "16 + (1.20 * STR) + (0.60 * RES)", "StatThresholdReq": "RES >= 25", "ThresholdBonusEffect": "Unarmed counters restore 8% Resolve barrier and stagger charging enemies.", "CorruptedHybridEffect": "Using with Occidental alchemical skills coats the hemp wraps in volatile sulfur, detonating on every punch.", "DrawbackOrCost": "0% ranged capability; must close distance to engage.", "LoreFlavor": "Coarse hemp cords dipped in resin and blessed with Sak Yant protective chants."}, {"Name": "WPN_SEA_NoLienChau", "DisplayName": "No Lien Chau Repeating Crossbow", "CountryOrFaction": "Vietnam", "Category": "Weapon", "NativeWeaponTag": "Weapon.Type.SEA.Crossbow.Repeating", "PrimaryStat": "AGI", "ScalingFormula": "12 + (1.10 * AGI) x3 Bolts", "StatThresholdReq": "AGI >= 30", "ThresholdBonusEffect": "Fires a 3-bolt fan volley; if all 3 hit the same target, triggers Bleed.", "CorruptedHybridEffect": "Firing Occidental explosive charges jams the wooden magazine, launching all remaining bolts in a chaotic 360-degree burst.", "DrawbackOrCost": "Requires 1 full turn or 2 Spirit Momentum to reload the top magazine.", "LoreFlavor": "Bronze-triggered repeating bow modeled after the legendary Golden Turtle claw."}, {"Name": "WPN_SEA_BokatorLongSpear", "DisplayName": "Angkorian Phak War-Spear", "CountryOrFaction": "Cambodia", "Category": "Weapon", "NativeWeaponTag": "Weapon.Type.SEA.Polearm.Spear", "PrimaryStat": "AGI", "ScalingFormula": "20 + (1.30 * AGI)", "StatThresholdReq": "AGI >= 25", "ThresholdBonusEffect": "2-tile thrust reach; grants automatic first-strike reaction against advancing melee foes.", "CorruptedHybridEffect": "Channeling Aether-Steam through the bronze shaft turns thrusts into lightning lances that overload user circuits.", "DrawbackOrCost": "-20% damage against enemies adjacent at 1-tile close quarters.", "LoreFlavor": "Balanced teak shaft tipped with curved Khmer bronze meant to unhorse armored dragoons."}, {"Name": "WPN_OCC_NurembergClockHammer", "DisplayName": "Nuremberg Hydraulic War-Hammer", "CountryOrFaction": "Europe", "Category": "Weapon", "NativeWeaponTag": "Weapon.Type.Occidental.Clockwork.Hammer", "PrimaryStat": "STR", "ScalingFormula": "28 + (1.65 * STR)", "StatThresholdReq": "STR >= 30", "ThresholdBonusEffect": "Generates +20 Steam Heat on impact and crushes 45% of target Armor.", "CorruptedHybridEffect": "Wielding on SEA Spirit skills causes the boiler core to wail with trapped Anito ghosts, emitting a 2-tile fear shockwave.", "DrawbackOrCost": "Adds +15 Steam Heat per swing; risks Overheat Stun at 100 Heat.", "LoreFlavor": "Spring-wound piston hammer forged by Bavarian guild artificers to shatter fortress gates."}, {"Name": "WPN_OCC_TemplarFlintlock", "DisplayName": "Inquisition Rifled Flintlock", "CountryOrFaction": "Europe", "Category": "Weapon", "NativeWeaponTag": "Weapon.Type.Occidental.Firearm.Flintlock", "PrimaryStat": "AGI", "ScalingFormula": "26 + (1.50 * AGI)", "StatThresholdReq": "AGI >= 25", "ThresholdBonusEffect": "4-tile precision range; ignores 30% evasion on targets in open terrain.", "CorruptedHybridEffect": "Casting Babaylan hexes through the barrel fires cursed lead slugs that bounce between targets and scorch the shooter.", "DrawbackOrCost": "1-round capacity; misfires in Monsoon/Soaked terrain unless primed with Aether.", "LoreFlavor": "Silver-inlaid flintlock engraved with Latin wards against jungle spirits."}, {"Name": "WPN_OCC_AshenPeacemaker", "DisplayName": "Ashen Frontier Six-Shooter", "CountryOrFaction": "America", "Category": "Weapon", "NativeWeaponTag": "Weapon.Type.Occidental.Firearm.Revolver", "PrimaryStat": "AGI", "ScalingFormula": "16 + (1.25 * AGI)", "StatThresholdReq": "AGI >= 25", "ThresholdBonusEffect": "Can fire up to 3 chambers per turn; consecutive hits build +10% armor penetration.", "CorruptedHybridEffect": "Combining with Silat shadow skills teleports the gunslinger behind the target per shot while draining 12% Max HP on backlash.", "DrawbackOrCost": "Damage drops by 40% beyond 3 tiles.", "LoreFlavor": "A blackened single-action revolver carried by marshals across the Pacific frontier."}, {"Name": "WPN_OCC_AlchemicalCenser", "DisplayName": "Hermetic Sulfur Thurible", "CountryOrFaction": "Europe", "Category": "Weapon", "NativeWeaponTag": "Weapon.Type.Occidental.Alchemical.Censer", "PrimaryStat": "SPI", "ScalingFormula": "19 + (1.45 * SPI)", "StatThresholdReq": "SPI >= 25", "ThresholdBonusEffect": "Leaves a 2x2 Scorched acid cloud that strips enemy elemental resistances.", "CorruptedHybridEffect": "Mixing with SEA water/monsoon skills triggers a scalding steam explosion hitting all units in 3 tiles.", "DrawbackOrCost": "Cloud harms both allies and enemies standing inside.", "LoreFlavor": "Brass alchemical censer burning white phosphorus and distilled aether salts."}, {"Name": "WPN_OCC_GreatswordZweihander", "DisplayName": "Ironclad Aether-Zweihander", "CountryOrFaction": "Europe", "Category": "Weapon", "NativeWeaponTag": "Weapon.Type.Occidental.Greatsword.TwoHand", "PrimaryStat": "STR", "ScalingFormula": "30 + (1.70 * STR)", "StatThresholdReq": "STR >= 35", "ThresholdBonusEffect": "Sweeps 3 frontal tiles simultaneously and grants immunity to knockback during wind-up.", "CorruptedHybridEffect": "Using on agile SEA blade skills causes erratic magnetic arcs, doubling cleave radius at +2 turns cooldown.", "DrawbackOrCost": "Reduces movement speed by 1 tile while drawn.", "LoreFlavor": "Six-foot high-carbon steel blade lined with copper aether-conductors."}, {"Name": "WPN_OCC_WinchesterAetherRifle", "DisplayName": "Lever-Action Aether Carbine", "CountryOrFaction": "America", "Category": "Weapon", "NativeWeaponTag": "Weapon.Type.Occidental.Firearm.Carbine", "PrimaryStat": "AGI", "ScalingFormula": "22 + (1.40 * AGI)", "StatThresholdReq": "SPI >= 20", "ThresholdBonusEffect": "Expends 15 Steam Heat to ignite rounds, applying Scorched and piercing 1 extra enemy in line.", "CorruptedHybridEffect": "Firing through Naga venom skills coats bullets in necrotic acid that melts armor and backfires on misses.", "DrawbackOrCost": "Generates +10 Steam Heat per lever cycle.", "LoreFlavor": "Brass-framed frontier repeater modified to chamber pressurized blue aether cartridges."}], "enemies": [{"Name": "E_Aswang_Stalker", "DisplayName": "Aswang Stalker", "CountryOrFaction": "Philippines", "Category": "Enemy", "NativeWeaponTag": "Weapon.Type.SEA.Blade.Kampilan", "PrimaryStat": "AGI", "ScalingFormula": "HP = 90 + Wave * 12; Damage = 6 + Scaled(AGI) * 0.5; Evasion = 25% + Wave%", "StatThresholdReq": "None", "ThresholdBonusEffect": "Night Pounce: leaps from unseen state, first strike applies Bleed.", "CorruptedHybridEffect": "Corrupted by industrial blood-meal: pounces inflict Cursed instead of Bleed.", "DrawbackOrCost": "Revealed by salt lines and Soaked terrain; takes +50% damage while Soaked.", "LoreFlavor": "By day a neighbor; by night your neighbor's appetite."}, {"Name": "E_Mambabarang_Hexer", "DisplayName": "Mambabarang Hexer", "CountryOrFaction": "Philippines", "Category": "Enemy", "NativeWeaponTag": "Weapon.Type.SEA.Blade.Keris", "PrimaryStat": "SPI", "ScalingFormula": "HP = 70 + Wave * 10; HexDamage = 5 + Scaled(SPI) * 0.6 per turn", "StatThresholdReq": "None", "ThresholdBonusEffect": "Beetle Hex: sends insects through floors; hexed targets lose 3% MaxHP per turn.", "CorruptedHybridEffect": "Corrupted by clockwork offerings: hexes ride steam pipes, ignoring walls.", "DrawbackOrCost": "Must chant 2 turns to renew hexes; interrupting chant breaks all active hexes.", "LoreFlavor": "She keeps your name in a bottle and shakes it when bored."}, {"Name": "E_Penanggalan_Hoverer", "DisplayName": "Penanggalan", "CountryOrFaction": "Malaysia", "Category": "Enemy", "NativeWeaponTag": "Weapon.Type.SEA.Blade.Keris", "PrimaryStat": "SPI", "ScalingFormula": "HP = 80 + Wave * 11; Drain = 4 + Scaled(SPI) * 0.55 per turn in range", "StatThresholdReq": "None", "ThresholdBonusEffect": "Life Drain Aura: adjacent enemies lose Drain HP per turn, healer heals for the same.", "CorruptedHybridEffect": "Corrupted by alchemical preserve: drains Heat as well, overcharging nearby machines.", "DrawbackOrCost": "Trailing organs take double damage; thorn bushes and smoke force it to ground.", "LoreFlavor": "A flying head by lantern-light, viscera trailing like a wedding train."}, {"Name": "E_Leyak_Swallower", "DisplayName": "Leyak", "CountryOrFaction": "Indonesia", "Category": "Enemy", "NativeWeaponTag": "Weapon.Type.SEA.Blade.Keris", "PrimaryStat": "AGI", "ScalingFormula": "HP = 75 + Wave * 10; Damage = 5 + Scaled(AGI) * 0.5; Flyover = true", "StatThresholdReq": "None", "ThresholdBonusEffect": "Graveyard Mist: ignores terrain walls, spawns from cemeteries on the map.", "CorruptedHybridEffect": "Corrupted by factory smog: mist ignites into lightning if any enemy is Shocked.", "DrawbackOrCost": "Bound by offerings; a thrown flask of blood stuns it 2 turns.", "LoreFlavor": "Daya, the widow's apprentice, flies headless and hungry."}, {"Name": "E_Krasue_Glutton", "DisplayName": "Krasue", "CountryOrFaction": "Thailand", "Category": "Enemy", "NativeWeaponTag": "Weapon.Type.SEA.Fist.KardChuek", "PrimaryStat": "SPI", "ScalingFormula": "HP = 85 + Wave * 12; Damage = 6 + Scaled(SPI) * 0.5; IgnitesOil = true", "StatThresholdReq": "None", "ThresholdBonusEffect": "Gut-Fire: melee attacks splash burning viscera, applying Burn and Soak-clearing.", "CorruptedHybridEffect": "Corrupted by napalm contracts: gut-fire becomes sticky alchemical flame.", "DrawbackOrCost": "Cannot enter water tiles; drowning terrain suppresses its fire entirely.", "LoreFlavor": "The glowing head circles the chicken coop and pretends it is a will-o-wisp."}, {"Name": "E_Ma_Da_Drowner", "DisplayName": "Ma Da the Drowner", "CountryOrFaction": "Vietnam", "Category": "Enemy", "NativeWeaponTag": "Weapon.Type.SEA.Crossbow.Repeating", "PrimaryStat": "RES", "ScalingFormula": "HP = 110 + Wave * 14; Damage = 5 + Scaled(RES) * 0.45; SoakAura = 2 tiles", "StatThresholdReq": "None", "ThresholdBonusEffect": "River Claim: all water tiles adjacent to it are claimed; enemies in them are Grappled.", "CorruptedHybridEffect": "Corrupted by canal works: claims flooded factory floors and boiler runoff alike.", "DrawbackOrCost": "Pinned above water: -60% damage on dry land.", "LoreFlavor": "The river keeps its own census and never deletes a name."}, {"Name": "E_Naga_Sentinel", "DisplayName": "Naga Sentinel", "CountryOrFaction": "Cambodia", "Category": "Enemy", "NativeWeaponTag": "Weapon.Type.SEA.Polearm.Staff", "PrimaryStat": "RES", "ScalingFormula": "HP = 150 + Wave * 18; Damage = 8 + Scaled(RES) * 0.5; Mitigation = 30%", "StatThresholdReq": "None", "ThresholdBonusEffect": "Coiled Bastion: guards causeways; attackers within 2 tiles take Scaled(RES) * 0.4 retaliation.", "CorruptedHybridEffect": "Corrupted by templar silver: coils constrict lightning, Reflecting Shock to attackers.", "DrawbackOrCost": "Cannot leave its causeway; Soaked and Shocked breaks its scales for +25% damage.", "LoreFlavor": "The seven-hooded guardian of the bridge out of the old world."}, {"Name": "E_Cog_Templar_Vanguard", "DisplayName": "Clockwork Templar Vanguard", "CountryOrFaction": "Europe", "Category": "Enemy", "NativeWeaponTag": "Weapon.Type.Occidental.Clockwork.Longsword", "PrimaryStat": "STR", "ScalingFormula": "HP = 130 + Wave * 15; Damage = 8 + Scaled(STR) * 0.55; Armor = 3 stacks", "StatThresholdReq": "None", "ThresholdBonusEffect": "Shield Wall: adjacent vanguards share armor stacks and vent Heat into each other.", "CorruptedHybridEffect": "Corrupted by SEA curse-smoke: armor stacks leak, each Cursed stack strips 1 armor.", "DrawbackOrCost": "Wound-springs overheat at 100 Heat: self-stagger and -50% damage for a turn.", "LoreFlavor": "The chapter marches in lockstep because the lock is literal."}, {"Name": "E_Steam_Adept", "DisplayName": "Steam-Alchemist Field Adept", "CountryOrFaction": "Europe", "Category": "Enemy", "NativeWeaponTag": "Weapon.Type.Occidental.Alchemical.Censer", "PrimaryStat": "SPI", "ScalingFormula": "HP = 85 + Wave * 10; Damage = 7 + Scaled(SPI) * 0.5; Splash = 2 tiles", "StatThresholdReq": "None", "ThresholdBonusEffect": "Field Bench: mixes reagents mid-fight; each turn alternates Soak, Shock, and Acid flasks.", "CorruptedHybridEffect": "Corrupted by stolen SEA reagents: flasks become unstable, 5% chance to hit own line.", "DrawbackOrCost": "Fragile glassware: any hit above 30 damage shatters the bench for 2 turns.", "LoreFlavor": "He calls it chemistry; the paperwork calls it heresy by the kilogram."}, {"Name": "E_Outlaw_Preacher", "DisplayName": "Outlaw Iron-Sight Preacher", "CountryOrFaction": "America", "Category": "Enemy", "NativeWeaponTag": "Weapon.Type.Occidental.Firearm.Revolver", "PrimaryStat": "AGI", "ScalingFormula": "HP = 95 + Wave * 12; Damage = 7 + Scaled(AGI) * 0.55; CritChance = 15% + Wave%", "StatThresholdReq": "None", "ThresholdBonusEffect": "Sermon of Lead: consecutive hits on one target gain +6% damage each.", "CorruptedHybridEffect": "Corrupted by ghost-loaded ammunition: crits apply Cursed and heal the preacher 5% MaxHP.", "DrawbackOrCost": "Must reload every 6 shots; reloading is his only vulnerable turn.", "LoreFlavor": "He preaches at noon with the sun behind him and the collection plate forward."}, {"Name": "E_Cog_Elephant_WarEngine", "DisplayName": "Cog-Elephant War Engine", "CountryOrFaction": "Europe", "Category": "Enemy", "NativeWeaponTag": "Weapon.Type.Occidental.Clockwork.WarEngine", "PrimaryStat": "STR", "ScalingFormula": "HP = 260 + Wave * 25; Damage = 12 + Scaled(STR) * 0.6; Armor = 5 stacks; Trample = true", "StatThresholdReq": "None", "ThresholdBonusEffect": "Mini-boss Trample: charges in a line, staggering everything it passes through.", "CorruptedHybridEffect": "Corrupted by SEA spirit-possession: an anito rides it, turning the charge against its own line.", "DrawbackOrCost": "Joint pivots exposed after charge: takes double damage for 1 turn while turning.", "LoreFlavor": "They built it to break monsoon armies; it dreams in war-drums now."}, {"Name": "E_White_Sun_Inquisitor", "DisplayName": "White Sun Inquisitor", "CountryOrFaction": "Europe", "Category": "Enemy", "NativeWeaponTag": "Weapon.Type.Occidental.Clockwork.Longsword", "PrimaryStat": "RES", "ScalingFormula": "HP = 420 + Act * 120; Damage = 14 + Scaled(RES) * 0.6; Mitigation = 25%; BossAura = 3 tiles", "StatThresholdReq": "None", "ThresholdBonusEffect": "BOSS - Rite of White Sun: bans SEA status effects in the aura; Soaked dries, Cursed cleanses to his healing.", "CorruptedHybridEffect": "Overcorruption: if forced to wield a SEA relic, the rite inverts and he takes 12% MaxHP per turn.", "DrawbackOrCost": "The rite collapses if his cog-rosary is destroyed; drop chance from Phase 1 at 50% HP.", "LoreFlavor": "He burns the archipelago's gods and files the ash by parish."}, {"Name": "NPC_GUIDE_JuanBungo", "DisplayName": "Master Juan Bungo", "CountryOrFaction": "Philippines", "Category": "Enemy", "NativeWeaponTag": "Weapon.Type.SEA.Staff.SkullRelic", "PrimaryStat": "SPI", "ScalingFormula": "Tutorial Guide (Non-Combatant / Secret Boss: 40 + 2.0 * SPI)", "StatThresholdReq": "SPI >= 50", "ThresholdBonusEffect": "Unlocks Forbidden Hybrid Lore hints and reveals hidden Shrine blood-altars.", "CorruptedHybridEffect": "When the player equips any Foreign weapon, Juan Bungo's skull staff flares violet and warns of exact Backlash %.", "DrawbackOrCost": "Refuses to aid players who abandon all Southeast Asian lineage nodes.", "LoreFlavor": "A black-hooded keeper of ancestral bone-lore who guides wanderers between spirit-steel and ironclad heresy."}, {"Name": "E_Boss_Bakunawa", "DisplayName": "Bakunawa, the Moon-Devourer", "CountryOrFaction": "Philippines", "Category": "Enemy", "NativeWeaponTag": "Weapon.Type.SEA.Staff.MoonCoil", "PrimaryStat": "SPI", "ScalingFormula": "HP = 950 + Wave * 60; DevourBeam = 40 + Scaled(SPI) * 1.2 (Ignores 50% Mitigation); TideSlam = 25 + Scaled(SPI) * 0.8", "StatThresholdReq": "Boss: Tides of the First Act (phase ladder by HP: Full Moon > Half Moon > New Moon)", "ThresholdBonusEffect": "Combo weakness: while Soaked, Shocked-chain damage is doubled and the Tidebound Maw opens for 1 turn (+100% crit taken). Resists Scorched; immune to Bleed (abyssal scales).", "CorruptedHybridEffect": "Devouring a moon phase corrupts the tide: all Soaked tiles become Cursed tidepools that heal the serpent 3% MaxHP per turn.", "DrawbackOrCost": "Exploit: bait DevourBeam onto Soaked terrain to self-Shock the serpent. 8-frame sprite anim notes: Idle f8 coil-breath @16fps; CoilWind f8 (2-frame violet flash on f6); MoonBite f8 (white fang flash f5); DevourBeam f8 (moon shatters f7); TideSlam f8 (spawns Soaked tiles f6); PhaseShift f8 (palette swap per moon phase); HitReact f4; Death f8 (dissolves into falling tide).", "LoreFlavor": "Six moons hang in the sky; she keeps the other one as a grudge."}, {"Name": "E_Boss_IronMarshal", "DisplayName": "Iron Marshal Vossgrimm", "CountryOrFaction": "Europe", "Category": "Enemy", "NativeWeaponTag": "Weapon.Type.Occidental.Clockwork.Greatmace", "PrimaryStat": "STR", "ScalingFormula": "HP = 900 + Wave * 55; BoilerCharge = 30 + Scaled(STR) * 1.1; Overwatch Volley = 3 x (12 + Scaled(STR) * 0.4)", "StatThresholdReq": "Boss: Ironclad of the First Act (heat ladder: Cold Iron > Walking Boiler > White Heat)", "ThresholdBonusEffect": "Combo weakness: while Scorched, armor vents wrench open and Bleed sources deal double, bypassing plate. Resists Shocked; Soaked does not damage him but shorts his overwatch for 1 turn.", "CorruptedHybridEffect": "At White Heat the boiler drinks Anito ghosts for fuel: each turn above 85 Steam Heat, he vents a 2-tile fear shockwave that Curses and staggers.", "DrawbackOrCost": "Exploit: Soak him, then force Steam Heat past 70; the shorted vents lock his Overdrive. 8-frame sprite anim notes: Idle f8 piston-breath @16fps; March f8 (steam puff f4/f8); GreatmaceSwing f8 (impact shatter-frame f6); OverwatchVolley f8 (muzzle flash f3); VentRelease f8 (white heat glow ramps f1-f8); GhostVent f8 (wailing spirits f2-f5); HitReact f4 (sparks on armor); Death f8 (kneels, boiler burst f7, core clatters to ground f8).", "LoreFlavor": "He drowned three islands for coal and slept better for it."}], "artifacts": [{"Name": "A_Anito_Charm", "DisplayName": "Anito Whistle-Charm", "CountryOrFaction": "Philippines", "Category": "Artifact", "NativeWeaponTag": "Weapon.Type.SEA.Blade.Kampilan", "PrimaryStat": "SPI", "ScalingFormula": "ShadeDamage = 6 + Scaled(SPI) * 0.4 per proc", "StatThresholdReq": "SPI >= 30", "ThresholdBonusEffect": "Once per combat, a shade parries a lethal blow and counterattacks for ShadeDamage.", "CorruptedHybridEffect": "Worn with Occidental weapons: the shade takes the blow AND the counter, so the wielder takes both halves.", "DrawbackOrCost": "Charm must be hung facing east or the shade sleeps.", "LoreFlavor": "Grandmother carved it from a shipwreck's eye-teeth."}, {"Name": "A_Keris_Semar_Shard", "DisplayName": "Keris Semar Shard", "CountryOrFaction": "Malaysia", "Category": "Artifact", "NativeWeaponTag": "Weapon.Type.SEA.Blade.Keris", "PrimaryStat": "SPI", "ScalingFormula": "CurseSpreadBonus = 1 + floor(Scaled(SPI)/40) extra target", "StatThresholdReq": "SPI >= 35", "ThresholdBonusEffect": "Curses applied by the bearer spread to one additional enemy per Scaled(SPI)/40.", "CorruptedHybridEffect": "Worn with Occidental weapons: the shard spreads the curse to the bearer's own party.", "DrawbackOrCost": "The shard whispers; each combat it is used costs 2 Aether per turn afterwards.", "LoreFlavor": "A splinter of the puppet-master's blade, still reciting the plot."}, {"Name": "A_Sak_Yant_Cloth", "DisplayName": "Pha Yant Trinisinghe", "CountryOrFaction": "Thailand", "Category": "Artifact", "NativeWeaponTag": "Weapon.Type.SEA.Fist.KardChuek", "PrimaryStat": "RES", "ScalingFormula": "CurseReduction = 10% + (Scaled(RES) - 50) * 0.2%", "StatThresholdReq": "RES >= 35", "ThresholdBonusEffect": "Reduces curse damage taken and cleanses 1 Cursed stack per turn while above 50% Health.", "CorruptedHybridEffect": "Worn with Occidental weapons: the yantra inverts, cleansing converts to self-bleed stacks.", "DrawbackOrCost": "Cloth must be re-blessed at a shrine node once per act.", "LoreFlavor": "The monk sold blessings; this one he gave away free."}, {"Name": "A_Dong_Son_Drum_Fragment", "DisplayName": "Dong Son Drum Fragment", "CountryOrFaction": "Vietnam", "Category": "Artifact", "NativeWeaponTag": "Weapon.Type.SEA.Crossbow.Repeating", "PrimaryStat": "SPI", "ScalingFormula": "RainDuration = 2 + floor(Scaled(SPI)/45) turns", "StatThresholdReq": "SPI >= 30", "ThresholdBonusEffect": "Monsoon Call: drenches the battlefield in Soaked terrain for RainDuration.", "CorruptedHybridEffect": "Worn with Occidental weapons: the monsoon floods both lines, Soaking allies too.", "DrawbackOrCost": "Drum dries out: once per act; unusable in furnace or factory maps.", "LoreFlavor": "Beat it and the sky remembers who it owes."}, {"Name": "A_Bokator_Stone_Guard", "DisplayName": "Stone Guardian Knuckle-Guard", "CountryOrFaction": "Cambodia", "Category": "Artifact", "NativeWeaponTag": "Weapon.Type.SEA.Fist.Bokator", "PrimaryStat": "RES", "ScalingFormula": "Retaliation = 8 + Scaled(RES) * 0.35", "StatThresholdReq": "RES >= 40", "ThresholdBonusEffect": "While grappled or adjacent, melee attackers take Retaliation damage per swing.", "CorruptedHybridEffect": "Worn with Occidental weapons: the stone cracks, retaliation strikes the wearer on 5% of hits.", "DrawbackOrCost": "Guard chipped from a temple lion; repairs cost run currency.", "LoreFlavor": "The lion at the gate has guarded longer than any kingdom."}, {"Name": "A_Tenaga_Breath_Jar", "DisplayName": "Tenaga Breath Jar", "CountryOrFaction": "Indonesia", "Category": "Artifact", "NativeWeaponTag": "Weapon.Type.SEA.Blade.Keris", "PrimaryStat": "RES", "ScalingFormula": "AetherRefund = 10 + Scaled(RES) * 0.5 per vent", "StatThresholdReq": "RES >= 30", "ThresholdBonusEffect": "Captures vented Heat and returns it as Aether at AetherRefund rate.", "CorruptedHybridEffect": "Worn with Occidental weapons: the jar returns Heat instead, superheating the wielder.", "DrawbackOrCost": "Jar capacity 60 Heat per combat; overflow shatters it for the act.", "LoreFlavor": "Exhale here; the mountain will keep your breath for later."}, {"Name": "A_Steam_Heart_Regulator", "DisplayName": "Steam Heart Regulator", "CountryOrFaction": "Europe", "Category": "Artifact", "NativeWeaponTag": "Weapon.Type.Occidental.Alchemical.Regulator", "PrimaryStat": "RES", "ScalingFormula": "VentRate = 12 + Scaled(RES) * 0.35 Heat/turn", "StatThresholdReq": "RES >= 35", "ThresholdBonusEffect": "Raises base MaxHeat by 30 and increases passive venting to VentRate.", "CorruptedHybridEffect": "Worn with SEA weapons: the regulator whistles steam into the wielder's lungs, -10% MaxHP.", "DrawbackOrCost": "Regulator hisses loudly: stealth-class enemies always detect the bearer first.", "LoreFlavor": "A surgeon in Vienna put a boiler where a heart valve should be."}, {"Name": "A_Cog_Rosary", "DisplayName": "Cog-Tooth Rosary", "CountryOrFaction": "Europe", "Category": "Artifact", "NativeWeaponTag": "Weapon.Type.Occidental.Clockwork.Rosary", "PrimaryStat": "SPI", "ScalingFormula": "CooldownReduction = 1 turn on every 5th skill cast", "StatThresholdReq": "SPI >= 30", "ThresholdBonusEffect": "Litany of Gears: every 5th skill cast has its cooldown reduced by 1 turn.", "CorruptedHybridEffect": "Worn with SEA skills: the litany miscounts, every 5th cast instead gains +2 CD.", "DrawbackOrCost": "Counter resets if the bearer breaks line of sight to all enemies.", "LoreFlavor": "Fifty teeth for fifty prayers, wound by the quartermaster each dawn."}, {"Name": "A_Snake_Oil_Tonic", "DisplayName": "Rattlesnake Sovereign Tonic", "CountryOrFaction": "America", "Category": "Artifact", "NativeWeaponTag": "Weapon.Type.Occidental.Alchemical.Tonic", "PrimaryStat": "STR", "ScalingFormula": "BurstDamage = 15% + floor(Scaled(STR)/20) * 5% for 2 turns", "StatThresholdReq": "STR >= 30", "ThresholdBonusEffect": "Chug: +BurstDamage and immunity to Cursed for 2 turns; 3 doses per run.", "CorruptedHybridEffect": "Worn with SEA skills: the tonic curdles, granting the burst but inflicting Soaked and Shocked on self.", "DrawbackOrCost": "Crash: -10% all damage on the turn after the burst expires.", "LoreFlavor": "Cures what ails you; causes what doesn't; the label is honest."}, {"Name": "A_Salt_Flat_Spurs", "DisplayName": "Saint of the Salt Flats Spurs", "CountryOrFaction": "America", "Category": "Artifact", "NativeWeaponTag": "Weapon.Type.Occidental.Firearm.Revolver", "PrimaryStat": "AGI", "ScalingFormula": "SwapSpeed = 1 + floor(Scaled(AGI)/30) free swaps per combat", "StatThresholdReq": "AGI >= 35", "ThresholdBonusEffect": "Grants SwapActiveWeapon users 1-3 free swaps per combat that carry no Heat penalty.", "CorruptedHybridEffect": "Worn with SEA weapons: the saint spurs the wrong horse, swaps cost 12% MaxHP on Backlash rolls.", "DrawbackOrCost": "Jingle audible: enemies gain +10 initiative while worn in stealth maps.", "LoreFlavor": "She walked the salt flats barefoot and left these ringing behind."}, {"Name": "A_Babaylan_SplitMask", "DisplayName": "Mask of the Divided Babaylan", "CountryOrFaction": "Philippines", "Category": "Artifact", "NativeWeaponTag": "Weapon.Type.SEA.Staff.SkullRelic", "PrimaryStat": "SPI", "ScalingFormula": "PotencyBonus = 15% + Scaled(SPI) * 0.1%; BacklashAdd = 10% flat while worn", "StatThresholdReq": "SPI >= 35", "ThresholdBonusEffect": "Two faces, two pacts: threshold potency rises +15%, and once per combat a lethal hit is rerolled by the spirit face.", "CorruptedHybridEffect": "Worn with Occidental weapons the faces quarrel: backlash chance climbs to 35% and on trigger the wrong face pays, doubling the 12% MaxHP self-damage.", "DrawbackOrCost": "High-risk relic: the spirit face may refuse to reroll if the bearer has cursed an ally this combat.", "LoreFlavor": "She split her face so her gods would stop arguing over her."}, {"Name": "A_Yant_BrokenYoke", "DisplayName": "Pha Yant of the Broken Yoke", "CountryOrFaction": "Thailand", "Category": "Artifact", "NativeWeaponTag": "Weapon.Type.SEA.Fist.KardChuek", "PrimaryStat": "RES", "ScalingFormula": "CurseAura = 4 + Scaled(RES) * 0.3 per turn, 1-tile radius; BacklashAdd = 15% flat while worn", "StatThresholdReq": "RES >= 30", "ThresholdBonusEffect": "The unbroken yoke shields: all backlash damage the bearer takes is converted into a Cursed aura lashed at every adjacent enemy instead.", "CorruptedHybridEffect": "Worn with Occidental weapons the ink runs backwards: backlash converts to aura BUT the bearer still takes 6% MaxHP, and the aura also Curses allies in range.", "DrawbackOrCost": "High-risk relic: the aura never distinguishes friend from foe.", "LoreFlavor": "A monk tore the yoke in half to see what the ox would do."}, {"Name": "A_Dalang_ShadowReel", "DisplayName": "Wayang Shadow-Reel", "CountryOrFaction": "Indonesia", "Category": "Artifact", "NativeWeaponTag": "Weapon.Type.SEA.Polearm.Staff", "PrimaryStat": "SPI", "ScalingFormula": "MomentumGain = +1 Spirit Momentum per Foreign cast; BacklashAdd = 10% flat while worn", "StatThresholdReq": "SPI >= 40", "ThresholdBonusEffect": "Every Foreign/Heretical cast is applauded: +1 Spirit Momentum and +5% curse spread for the remainder of that combat.", "CorruptedHybridEffect": "Worn with Occidental weapons the puppeteer collects: on the third backlash trigger, the shadow swaps places with the wielder for 3 turns, draining 12% MaxHP per turn.", "DrawbackOrCost": "High-risk relic: while the shadow leads, no skills may be cast; only the reel's script is followed.", "LoreFlavor": "The dalang stopped pretending he moved the puppets."}, {"Name": "A_Surveyor_HeresyCompass", "DisplayName": "Frontier Heresy Compass", "CountryOrFaction": "America", "Category": "Artifact", "NativeWeaponTag": "Weapon.Type.Occidental.Firearm.Revolver", "PrimaryStat": "AGI", "ScalingFormula": "HeresyDmg = +25% on Foreign/Heretical casts; BacklashSet = 40% while worn", "StatThresholdReq": "AGI >= 30", "ThresholdBonusEffect": "The needle always points at forbidden synergy: Foreign/Heretical casts deal +25% damage and never misfire on Soaked terrain.", "CorruptedHybridEffect": "Worn with SEA skills the needle spins wild: backlash chance locks at 40%, each trigger applies Corrupted Hybrid to BOTH wielder and target for 12% MaxHP.", "DrawbackOrCost": "High-risk relic: Native casts lose 10% damage; the needle sulks when pointed home.", "LoreFlavor": "It points to gold, to guns, or to God, never all three."}], "job_skills": [{"Name": "SKL_SEA_TagpasNgKidlat", "DisplayName": "Tagpas ng Kidlat (Lightning Lunge)", "CountryOrFaction": "Philippines", "Category": "Job1", "NativeWeaponTag": "Weapon.Type.SEA.Blade.Kris", "PrimaryStat": "AGI", "ScalingFormula": "115% + (1.40 * AGI)", "StatThresholdReq": "AGI >= 40", "ThresholdBonusEffect": "Leaves an electrified monsoon trail that shocks Soaked enemies for +45% bonus damage.", "CorruptedHybridEffect": "With Occidental Firearms: Fires a point-blank thunder-slug that knocks user back 2 tiles and triggers 25% backlash risk.", "DrawbackOrCost": "Costs 1 Spirit Momentum; 2-turn base cooldown.", "LoreFlavor": "A blinding zig-zag kris lunge modeled after tropical sheet lightning."}, {"Name": "SKL_SEA_TusukanBayangan", "DisplayName": "Tusukan Bayangan (Shadow Keris Thrust)", "CountryOrFaction": "Indonesia", "Category": "Job1", "NativeWeaponTag": "Weapon.Type.SEA.Blade.Keris", "PrimaryStat": "AGI", "ScalingFormula": "130% + (1.60 * AGI)", "StatThresholdReq": "SPI >= 35", "ThresholdBonusEffect": "Applies 2 stacks of Anito Curse and refunds 1 Action Point on kill.", "CorruptedHybridEffect": "With Occidental Weapons: Detonates a loud shadow-smoke flash that blinds enemies in 2 tiles but reveals stealth.", "DrawbackOrCost": "Must strike from flank or rear tile for full multiplier; 2-turn base cooldown.", "LoreFlavor": "Pesilat shadow-step that drives a spirit-bound blade straight through an enemy's silhouette."}, {"Name": "SKL_SEA_HanumanLeapKnee", "DisplayName": "Hanuman Leap-Knee", "CountryOrFaction": "Thailand", "Category": "Job1", "NativeWeaponTag": "Weapon.Type.SEA.Fist.KardChuek", "PrimaryStat": "STR", "ScalingFormula": "140% + (1.50 * STR)", "StatThresholdReq": "STR >= 45", "ThresholdBonusEffect": "Stuns target for 1 turn and shatters fortified shield stances.", "CorruptedHybridEffect": "With Clockwork/Firearms: Slams the heavy weapon stock downward, creating a localized shrapnel crater that damages both fighters.", "DrawbackOrCost": "Requires 2-tile leap clearance; 3-turn base cooldown.", "LoreFlavor": "Soaring Muay Boran knee strike invoking the agility and crushing strength of Hanuman."}, {"Name": "SKL_SEA_MuaTenThan", "DisplayName": "Mua Ten Than (Spirit Bolt Rain)", "CountryOrFaction": "Vietnam", "Category": "Job1", "NativeWeaponTag": "Weapon.Type.SEA.Crossbow.Repeating", "PrimaryStat": "AGI", "ScalingFormula": "95% + (1.30 * AGI)", "StatThresholdReq": "AGI >= 40", "ThresholdBonusEffect": "Blankets a 3x3 area in spectral bolts and pins enemies in place for 1 turn.", "CorruptedHybridEffect": "With Occidental Rifles: Launches a single unstable aether-flare into the sky that rains burning slag randomly.", "DrawbackOrCost": "Consumes all loaded magazine bolts; 3-turn base cooldown.", "LoreFlavor": "A sky-darkening volley of spirit-fletched bolts inspired by the defense of Co Loa citadel."}, {"Name": "SKL_SEA_AnitoHexTotem", "DisplayName": "Anito Spirit Totem", "CountryOrFaction": "Philippines", "Category": "Job1", "NativeWeaponTag": "Weapon.Type.SEA.Blade.Keris", "PrimaryStat": "SPI", "ScalingFormula": "85% + (1.80 * SPI)", "StatThresholdReq": "SPI >= 45", "ThresholdBonusEffect": "Totem pulses also heal allies within 2 tiles for 40% of curse damage dealt.", "CorruptedHybridEffect": "With Occidental Alchemical/Steam gear: Summons a rattling clockwork idol that vents scalding curse-steam every turn.", "DrawbackOrCost": "Totem has 40 HP and can be destroyed by enemy artillery; 3-turn base cooldown.", "LoreFlavor": "Carved bulul guardian planted in battle to siphon vitality from invaders."}, {"Name": "SKL_SEA_KramaWhirlwind", "DisplayName": "Krama Spear Deflection", "CountryOrFaction": "Cambodia", "Category": "Job1", "NativeWeaponTag": "Weapon.Type.SEA.Polearm.Spear", "PrimaryStat": "RES", "ScalingFormula": "100% + (1.35 * RES)", "StatThresholdReq": "RES >= 40", "ThresholdBonusEffect": "Deflects incoming Occidental bullets back at the shooter for 60% damage until next turn.", "CorruptedHybridEffect": "With Occidental Greatswords: Creates a heavy gyroscopic spin that pulls adjacent enemies inward before slamming.", "DrawbackOrCost": "Locks user position for 1 turn; 2-turn base cooldown.", "LoreFlavor": "High-speed Bokator staff rotation tight enough to turn aside lead musket shot."}], "roguelike_rooms": [{"Name": "RM_Act1_Combat_MonsoonDock", "DisplayName": "Monsoon Dock Ambush", "Biome": "Act1_SEA_Ruins", "RoomType": "Combat", "EnvironmentalHazard": "MonsoonWater", "RoomSize": "5x4 tiles (32px grid)", "EnemyWave": "Wave 1: 2x Aswang Stalker. Wave 2: 1x Aswang Stalker + 1x Mambabarang Hexer.", "HazardEffect": "Standing water tiles apply Soaked on entry; every 2nd turn sheet lightning Shocks all Soaked units for 15% Spirit damage.", "RewardTable": "1 ancient chest: SEA blade weapon drop + 1 Spirit Momentum vial.", "LoreFlavor": "The dock remembers every storm; tonight it also remembers blood."}, {"Name": "RM_Act1_Shrine_BululAltar", "DisplayName": "Bulul Lineage Altar", "Biome": "Act1_SEA_Ruins", "RoomType": "Shrine", "EnvironmentalHazard": "None", "RoomSize": "3x3 tiles (32px grid)", "EnemyWave": "None. Master Juan Bungo (NPC_GUIDE_JuanBungo) spawns beside the carved Bulul altar.", "HazardEffect": "Safe room: kneeling at the altar opens WBP_LineageShrineMain, restores 50% HP and refreshes all Spirit Momentum.", "RewardTable": "Lineage node binding, stat allocation, one free Enhance reroll per act.", "LoreFlavor": "Rice god, grandfather of wood: the offering is not grain tonight."}, {"Name": "RM_Act1_Boss_TidalMaw", "DisplayName": "The Tidal Maw", "Biome": "Act1_SEA_Ruins", "RoomType": "Boss", "EnvironmentalHazard": "MonsoonWater", "RoomSize": "7x5 tiles (32px grid), central sunken tidepool arena", "EnemyWave": "Boss: Bakunawa, the Moon-Devourer (E_Boss_Bakunawa), phase ladder Full Moon > Half Moon > New Moon.", "HazardEffect": "Outer ring is Soaked tide: Shocked chains deal double inside it; Cursed tidepools heal the serpent after each moon phase devoured.", "RewardTable": "Act 1 clear: 1 high-risk backlash artifact + SEA Enhance apex tier unlock.", "LoreFlavor": "She swallowed the moon whole; the sea has not forgiven the sky since."}, {"Name": "RM_Act2_Combat_IronGallery", "DisplayName": "Riveted Iron Gallery", "Biome": "Act2_Clockwork_Fortress", "RoomType": "Combat", "EnvironmentalHazard": "SteamVent", "RoomSize": "6x4 tiles (32px grid), brass pipe chokepoints", "EnemyWave": "Wave 1: 2x Clockwork Templar Vanguard. Wave 2: 1x Clockwork Templar Vanguard + 1x Steam-Alchemist Field Adept.", "HazardEffect": "Steam vents cycle every 3rd turn: venting tiles apply Scorched and build 10 Steam Heat per standing unit.", "RewardTable": "Weapon rack: Occidental firearm drop + 1 Aether cartridge (reload-free cast).", "LoreFlavor": "Every plate riveted by hands that never saw the islands they tax."}, {"Name": "RM_Act2_Elite_AetherVault", "DisplayName": "The Aether Vault", "Biome": "Act2_Clockwork_Fortress", "RoomType": "Elite", "EnvironmentalHazard": "AetherLeak", "RoomSize": "5x5 tiles (32px grid), vault door locks until wave cleared", "EnemyWave": "Elite: 1x White Sun Inquisitor + 1x Cog-Elephant War Engine. Reinforcement: 1x Outlaw Iron-Sight Preacher at 50% boss HP.", "HazardEffect": "Blue aether leaks: standing in the glow applies Cursed and disables threshold bonuses for 1 turn; shocks chain through all aether-glazed units.", "RewardTable": "Elite treasure: 1 backlash artifact + 2 relic consumables (antidote, shrine talisman).", "LoreFlavor": "They lock the light away, as if light were the dangerous thing here."}, {"Name": "RM_Act2_Boss_BoilerHeart", "DisplayName": "The Boiler Heart", "Biome": "Act2_Clockwork_Fortress", "RoomType": "Boss", "EnvironmentalHazard": "SteamVent", "RoomSize": "7x5 tiles (32px grid), boiler core pillars block line of sight", "EnemyWave": "Boss: Iron Marshal Vossgrimm (E_Boss_IronMarshal), heat ladder Cold Iron > Walking Boiler > White Heat.", "HazardEffect": "Steam vents add 5 Steam Heat per turn to the Marshal; above 85 Heat he vents fear shockwaves. Soaked tiles short his overwatch.", "RewardTable": "Act 2 clear: Occidental Enhance apex tier unlock + master relic (skull staff shard).", "LoreFlavor": "His heart is a piston; it has never once idled."}], "tutorial_dialogue": [{"TriggerID": "TUTORIAL_STEP_1", "DialogueText": "Four rivers feed the shrine, wanderer: blood, swiftness, spirit, and iron will. Spend past fifty and the ancestors grow stingy with every further drop, so pour each river before the next, never all at once.", "SkullStaffReaction": "Idle"}, {"TriggerID": "TUTORIAL_STEP_2", "DialogueText": "A second blade sleeps in your shadow once you dare to mix bloodlines. Speak the word and your weapons trade places mid-breath; the holstered one does not tire, and neither should you.", "SkullStaffReaction": "EmberGlow"}, {"TriggerID": "TUTORIAL_STEP_3", "DialogueText": "The old kingdoms won with chains, not single blows: drench the foe until he is Soaked, call the lightning while he drips, then let the curse sink into his shivering bones. Bleed follows curse, always.", "SkullStaffReaction": "EmberGlow"}, {"TriggerID": "TUTORIAL_STEP_4", "DialogueText": "One bloodline honors the ancestors and climbs to eighty, each threshold burning a fifth brighter. Wander between bloodlines and the cap falls to sixty-five, yet your second hand wakes to hold a holstered steel.", "SkullStaffReaction": "Idle"}, {"TriggerID": "TUTORIAL_STEP_5", "DialogueText": "Never forget the oldest bargain: steel from foreign hands answering an archipelago skill offends the spirits. When you hear the staff begin to hum, step back, for a twelfth of your lifeblood is the toll of pride.", "SkullStaffReaction": "VioletWarning"}, {"TriggerID": "WARNING_FOREIGN_WEAPON", "DialogueText": "You point a clockwork toy or a frontier revolver at an archipelago art? A quarter of every casting, the pact sours, and the corruption twists your skill into something neither god nor guild will claim. The staff shows me the odds, wanderer, and they are not kind.", "SkullStaffReaction": "VioletWarning"}, {"TriggerID": "PRAISE_PURE_LINEAGE", "DialogueText": "Three tiers walked in a single bloodline, unswerving, like the mandirigma of old. The ancestors press their palms upon your shoulders: your ceiling rises to eighty, and every threshold answers a fifth harder.", "SkullStaffReaction": "EmberGlow"}, {"TriggerID": "WARNING_ABANDONED_LINEAGE", "DialogueText": "You tore every archipelago node from your soul and came to me still holding out your hand? A guide owes nothing to a wanderer with no homeland; walk on, and let the ironclads have you.", "SkullStaffReaction": "VioletWarning"}], "guide_dialogue": [{"Name": "TUTORIAL_STEP_1", "DialogueText": {"CultureInvariantString": "Every drop of blood and resolve you pour into your bones unlocks deeper strikes at twenty-five and fifty—push past fifty, and the spirits demand steeper tribute."}, "DefaultReaction": "EmberGlow"}, {"Name": "TUTORIAL_STEP_2", "DialogueText": {"CultureInvariantString": "Walk one ancestral path and your bloodline reaches its peak; blend two lineages and I will grant you a second scabbard, though neither path will ever touch eighty."}, "DefaultReaction": "Idle"}, {"Name": "TUTORIAL_STEP_3", "DialogueText": {"CultureInvariantString": "Steel remembers the hands that forged it. Force an ironclad powder-gun into an anito rite, and the backlash will burn your own ribs."}, "DefaultReaction": "VioletWarning"}, {"Name": "TUTORIAL_STEP_4", "DialogueText": {"CultureInvariantString": "Drench them in monsoon tides first, then call the lightning—elements speak louder together than any single blade."}, "DefaultReaction": "EmberGlow"}, {"Name": "TUTORIAL_STEP_5", "DialogueText": {"CultureInvariantString": "The archipelago awaits, wanderer. Seal your oath at the altar, and keep your wits sharper than your kris."}, "DefaultReaction": "Idle"}, {"Name": "WARNING_FOREIGN_WEAPON", "DialogueText": {"CultureInvariantString": "Careful with that foreign iron—the spirits inside your skill despise Occidental gunpowder. Expect slower recovery and a quarter chance of backlash."}, "DefaultReaction": "VioletWarning"}, {"Name": "PRAISE_PURE_LINEAGE", "DialogueText": {"CultureInvariantString": "Unbroken blood and unbroken steel. Your ancestors recognize their own—your threshold strikes now carry their full wrath."}, "DefaultReaction": "EmberGlow"}, {"Name": "WARNING_HYBRID_CAP_REACHED", "DialogueText": {"CultureInvariantString": "Two bloodlines in one body is a heavy debt, wanderer. Neither blood nor swiftness will climb past sixty-five—spend the rest, or the spirits will spend it for you."}, "DefaultReaction": "VioletWarning"}, {"Name": "WARNING_BACKLASH_ARTIFACT", "DialogueText": {"CultureInvariantString": "That relic you cradle has teeth on the inside. It will bite your own ribs when the spirits disagree—keep iron will close, and know exactly what you fed it."}, "DefaultReaction": "VioletWarning"}, {"Name": "WARNING_BOSS_HERESY", "DialogueText": {"CultureInvariantString": "You march to the great door with a stranger's steel in an ancestral rite. The old powers see that mismatch before you do—so should you, or the backlash will introduce itself first."}, "DefaultReaction": "VioletWarning"}]};</script>
+<script>/* TIDES OF IRON & SPIRIT — core rules engine (pure JS, no DOM).
+ * Ported from the Godot autoloads (rules.gd / data_tables.gd / game_state.gd),
+ * which were themselves ported from the archived UE5 C++ source.
+ * Node-testable: see tests/test_rules_js.js. */
+"use strict";
+
+const TIDES = {};
+
+TIDES.TABLE_KEYS = [
+  "job_lineages", "weapons", "enemies", "artifacts",
+  "job_skills", "roguelike_rooms", "tutorial_dialogue", "guide_dialogue",
+];
+
+TIDES.Data = {
+  tables: {},
+
+  loadEmbedded(embedded) {
+    for (const key of TIDES.TABLE_KEYS) this.tables[key] = embedded[key] || [];
+  },
+
+  getTable(key) {
+    const rows = this.tables[key] || [];
+    const map = {};
+    for (const row of rows) map[row.Name || row.TriggerID || ""] = row;
+    return map;
+  },
+
+  getRow(key, name) {
+    return this.getTable(key)[name] || {};
+  },
+
+  rowsWhere(key, field, value) {
+    return (this.tables[key] || []).filter((r) => r[field] === value);
+  },
+
+  weaponTag(row) {
+    const tag = (row || {}).NativeWeaponTag;
+    if (tag && typeof tag === "object") return String(tag.TagName || "");
+    return String(tag || "");
+  },
+};
+
+TIDES.Rules = {
+  WARNING_COOLDOWN_TURNS: 3,
+  BACKLASH_SELF_DAMAGE_PCT: 0.12,
+
+  AFFINITY: {
+    Native: { damage_multiplier: 1.0, cost_multiplier: 1.0, extra_cooldown: 0, thresholds_disabled: false, backlash_chance: 0.0, corrupted_hybrid: false },
+    RegionalCousin: { damage_multiplier: 0.85, cost_multiplier: 1.15, extra_cooldown: 0, thresholds_disabled: false, backlash_chance: 0.0, corrupted_hybrid: false },
+    CrossDiscipline: { damage_multiplier: 0.65, cost_multiplier: 1.3, extra_cooldown: 1, thresholds_disabled: true, backlash_chance: 0.05, corrupted_hybrid: false },
+    ForeignHeretical: { damage_multiplier: 0.5, cost_multiplier: 1.5, extra_cooldown: 2, thresholds_disabled: true, backlash_chance: 0.25, corrupted_hybrid: true },
+  },
+
+  COMBO_CHAIN: { Soaked: "Shocked", Shocked: "Cursed", Cursed: "Bleed" },
+  COMBO_BONUS_PCT: { Shocked: 0.45, Cursed: 0.3, Bleed: 0.15 },
+
+  STAT_ALIAS: { STR: "Might", AGI: "Agility", SPI: "Spirit", RES: "Resolve", Might: "Might", Agility: "Agility", Spirit: "Spirit", Resolve: "Resolve" },
+
+  turnsSinceLastWarning: 99,
+  warnedForeignWeapon: "",
+
+  effectiveStat(rawStat, isHybridPath) {
+    const hardCap = isHybridPath ? 65 : 80;
+    const clamped = Math.min(Math.max(rawStat, 0), hardCap);
+    if (clamped <= 50) return clamped;
+    return 50 + Math.pow(clamped - 50, 0.78) * 2.2;
+  },
+
+  weaponRoot(tag) {
+    const parts = String(tag).split(".").filter(Boolean);
+    return parts.length > 2 ? parts[2] : "";
+  },
+
+  weaponFamily(tag) {
+    const parts = String(tag).split(".").filter(Boolean);
+    return parts.slice(0, Math.min(4, parts.length)).join(".");
+  },
+
+  affinityTier(nativeSkillTag, equippedWeaponTag) {
+    if (!nativeSkillTag || !equippedWeaponTag) return "Native";
+    if (nativeSkillTag === equippedWeaponTag) return "Native";
+    if (this.weaponRoot(nativeSkillTag) !== this.weaponRoot(equippedWeaponTag)) return "ForeignHeretical";
+    if (this.weaponFamily(nativeSkillTag) === this.weaponFamily(equippedWeaponTag)) return "RegionalCousin";
+    return "CrossDiscipline";
+  },
+
+  evaluateWeaponCompatibility(nativeSkillTag, equippedWeaponTag) {
+    const tier = this.affinityTier(nativeSkillTag, equippedWeaponTag);
+    return Object.assign({}, this.AFFINITY[tier] || this.AFFINITY.Native, { tier });
+  },
+
+  rollBacklash(penalty, maxPlayerHp) {
+    const chance = penalty.backlash_chance || 0;
+    if (chance <= 0 || Math.random() > chance) return null;
+    return {
+      self_damage: Math.max(1, maxPlayerHp * this.BACKLASH_SELF_DAMAGE_PCT),
+      corrupted: !!penalty.corrupted_hybrid,
+    };
+  },
+
+  applyStatusWithCombo(statuses, status, stacks) {
+    statuses[status] = (statuses[status] || 0) + (stacks || 1);
+    const chained = this.COMBO_CHAIN[status];
+    if (chained && statuses[chained]) {
+      return { chained_status: chained, bonus_damage_pct: this.COMBO_BONUS_PCT[chained] || 0 };
+    }
+    return null;
+  },
+
+  shouldWarnInCombat(equippedWeaponTag) {
+    if (this.turnsSinceLastWarning >= this.WARNING_COOLDOWN_TURNS || this.warnedForeignWeapon !== equippedWeaponTag) {
+      this.turnsSinceLastWarning = 0;
+      this.warnedForeignWeapon = equippedWeaponTag;
+      return true;
+    }
+    return false;
+  },
+
+  advanceCombatTurn() {
+    this.turnsSinceLastWarning += 1;
+  },
+
+  resetCombatDialogueCooldown() {
+    this.turnsSinceLastWarning = this.WARNING_COOLDOWN_TURNS;
+    this.warnedForeignWeapon = "";
+  },
+
+  weaponDamage(row, stats) {
+    return Math.max(0, this.parseFormula(String((row || {}).ScalingFormula || "0"), stats));
+  },
+
+  /* Product-sum evaluator for ScalingFormula rows such as:
+   * "9 + Scaled(STR) * 0.95", "18 + (1.35 * AGI)", "16 + (1.20 * STR) + (0.60 * RES)".
+   * Accepts both STR/AGI/SPI/RES and Might/Agility/Spirit/Resolve stat keys.
+   * Unknown words (Damage, HP, Wave, Scaled...) are ignored. */
+  parseFormula(formula, stats) {
+    const text = String(formula).replace(/Scaled/g, "").replace(/[()]/g, " ");
+    const tokenRe = /[0-9]*\.?[0-9]+|[A-Za-z]+|\*|\+/g;
+    let total = 0;
+    let term = 1;
+    let match;
+    while ((match = tokenRe.exec(text)) !== null) {
+      const token = match[0];
+      if (token === "+") { total += term; term = 1; }
+      else if (token === "*") { /* keep multiplying into term */ }
+      else if (/[0-9]/.test(token[0])) { term *= parseFloat(token); }
+      else {
+        const key = this.STAT_ALIAS[token];
+        if (stats) {
+          if (key && stats[key] !== undefined) term *= Number(stats[key]);
+          else if (stats[token] !== undefined) term *= Number(stats[token]);
+        }
+      }
+    }
+    return total + term;
+  },
+};
+
+TIDES.State = {
+  SAVE_KEY: "tides_save_v1",
+  STAT_KEYS: ["Might", "Agility", "Spirit", "Resolve"],
+  STAT_POINT_BUDGET: 40,
+  BASE_STAT: 10,
+
+  characterName: "Wanderer",
+  stats: { Might: 10, Agility: 10, Spirit: 10, Resolve: 10 },
+  unspentPoints: 40,
+  selectedJobNodes: [],
+  isHybridPath: false,
+
+  primaryWeaponId: "W_ID_Keris_WovenFate",
+  holsteredWeaponId: "",
+  referenceSkillTag: "",
+
+  currentAct: 1,
+  currentRoomDepth: 0,
+
+  playerHp: 100,
+  maxPlayerHp: 100,
+  killsThisRun: 0,
+  roomsCleared: 0,
+
+  guideListener: null,
+
+  getStat(stat) { return this.stats[stat]; },
+
+  modifyStat(stat, delta) {
+    const next = this.stats[stat] + delta;
+    if (delta > 0 && this.unspentPoints < delta) return false;
+    if (next < this.BASE_STAT || next > 80) return false;
+    this.stats[stat] = next;
+    this.unspentPoints -= delta;
+    return true;
+  },
+
+  effectiveStats() {
+    const out = {};
+    for (const key of this.STAT_KEYS) out[key] = TIDES.Rules.effectiveStat(this.stats[key], this.isHybridPath);
+    return out;
+  },
+
+  primaryWeaponRow() { return TIDES.Data.getRow("weapons", this.primaryWeaponId); },
+  holsteredWeaponRow() { return TIDES.Data.getRow("weapons", this.holsteredWeaponId); },
+
+  broadcastGuideDialogue(triggerId, staffReaction) {
+    if (this.guideListener) this.guideListener(triggerId, staffReaction);
+  },
+
+  resetRun() {
+    this.currentAct = 1;
+    this.currentRoomDepth = 0;
+    this.killsThisRun = 0;
+    this.roomsCleared = 0;
+    this.playerHp = this.maxPlayerHp;
+    TIDES.Rules.resetCombatDialogueCooldown();
+  },
+
+  save() {
+    if (typeof localStorage === "undefined") return false;
+    try {
+      localStorage.setItem(this.SAVE_KEY, JSON.stringify({
+        characterName: this.characterName,
+        stats: this.stats,
+        unspentPoints: this.unspentPoints,
+        selectedJobNodes: this.selectedJobNodes,
+        isHybridPath: this.isHybridPath,
+        primaryWeaponId: this.primaryWeaponId,
+        holsteredWeaponId: this.holsteredWeaponId,
+        currentAct: this.currentAct,
+        currentRoomDepth: this.currentRoomDepth,
+        playerHp: this.playerHp,
+        maxPlayerHp: this.maxPlayerHp,
+        killsThisRun: this.killsThisRun,
+        roomsCleared: this.roomsCleared,
+      }));
+      return true;
+    } catch (err) { return false; }
+  },
+
+  load() {
+    if (typeof localStorage === "undefined") return false;
+    try {
+      const raw = localStorage.getItem(this.SAVE_KEY);
+      if (!raw) return false;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object") return false;
+      this.characterName = String(parsed.characterName || this.characterName);
+      for (const key of this.STAT_KEYS) this.stats[key] = Number((parsed.stats || {})[key]) || this.BASE_STAT;
+      this.unspentPoints = Number(parsed.unspentPoints) || 0;
+      this.selectedJobNodes = Array.isArray(parsed.selectedJobNodes) ? parsed.selectedJobNodes : [];
+      this.isHybridPath = !!parsed.isHybridPath;
+      this.primaryWeaponId = String(parsed.primaryWeaponId || this.primaryWeaponId);
+      this.holsteredWeaponId = String(parsed.holsteredWeaponId || "");
+      this.currentAct = Number(parsed.currentAct) || 1;
+      this.currentRoomDepth = Number(parsed.currentRoomDepth) || 0;
+      this.playerHp = Number(parsed.playerHp) || 100;
+      this.maxPlayerHp = Number(parsed.maxPlayerHp) || 100;
+      this.killsThisRun = Number(parsed.killsThisRun) || 0;
+      this.roomsCleared = Number(parsed.roomsCleared) || 0;
+      return true;
+    } catch (err) { return false; }
+  },
+
+  hasSave() {
+    if (typeof localStorage === "undefined") return false;
+    try { return !!localStorage.getItem(this.SAVE_KEY); } catch (err) { return false; }
+  },
+
+  deleteSave() {
+    if (typeof localStorage === "undefined") return;
+    try { localStorage.removeItem(this.SAVE_KEY); } catch (err) { /* ignore */ }
+  },
+};
+
+if (typeof module !== "undefined" && module.exports) module.exports = TIDES;
+</script>
+<script>/* TIDES OF IRON & SPIRIT — browser game (DOM screens + canvas arena).
+ * Requires TIDES.EMBEDDED_DATA (injected by tools/build_web.py) and web/rules.js.
+ * All game data comes from Data/*.json via the embedded tables. */
+"use strict";
+
+(function () {
+  const W = 960;
+  const H = 540;
+  const ROOM_CLEAR_BONUS_HP = 10;
+  const AGGRO_RANGE = 460;
+  const ATTACK_RANGE = 48;
+  const TELEGRAPH_WINDUP = 1.15;
+  const POST_ATTACK_COOLDOWN = 1.4;
+  const HEAVY_CHANCE = 0.35;
+  const HEAVY_DAMAGE_MULT = 2.0;
+  const ARMOR_ABSORB_PCT = 0.45;
+  const ARMOR_MITIGATION = 0.45;
+  const COMBO_BONUS = 1.45;
+  const STATUS_DECAY_INTERVAL = 5.0;
+  const PLAYER_SPEED = 260;
+  const PLAYER_ATTACK_RANGE = 78;
+  const PLAYER_ATTACK_ARC_DEG = 80;
+  const NORMAL_COOLDOWN = 0.45;
+  const HEAVY_COOLDOWN = 1.3;
+  const HEAVY_PLAYER_MULT = 2.2;
+
+  const { Rules, Data, State } = TIDES;
+
+  function el(id) { return document.getElementById(id); }
+  function div(parent, className, text) {
+    const node = document.createElement("div");
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    parent.appendChild(node);
+    return node;
+  }
+  function showScreen(id) {
+    for (const screen of document.querySelectorAll(".screen")) {
+      screen.style.display = screen.id === id ? "flex" : "none";
+    }
+  }
+
+  /* ---------------- Guide Box (Master Juan Bungo) ---------------- */
+
+  const REACTION_COLORS = {
+    Idle: "#27D99B",
+    EmberGlow: "#E8922D",
+    VioletWarning: "#B829E3",
+  };
+  const guideBox = {
+    timer: null,
+    show(triggerId, reaction) {
+      const box = el("guide-box");
+      const dialogue = Data.getRow("guide_dialogue", triggerId);
+      const text = dialogue.DialogueText || Data.getRow("tutorial_dialogue", triggerId).DialogueText || "";
+      if (!text) return;
+      el("guide-text").textContent = text;
+      const color = REACTION_COLORS[reaction] || REACTION_COLORS.Idle;
+      box.style.borderColor = color;
+      box.style.boxShadow = `0 0 18px ${color}55`;
+      box.style.display = "flex";
+      clearTimeout(this.timer);
+      this.timer = setTimeout(() => { box.style.display = "none"; }, 6000);
+    },
+  };
+  State.guideListener = (triggerId, reaction) => guideBox.show(triggerId, reaction);
+
+  /* ---------------- Main Menu ---------------- */
+
+  function buildMenu() {
+    const hasSave = State.hasSave();
+    el("menu-continue").style.display = hasSave ? "block" : "none";
+    el("menu-new").onclick = () => {
+      State.deleteSave();
+      State.characterName = "Wanderer";
+      State.stats = { Might: 10, Agility: 10, Spirit: 10, Resolve: 10 };
+      State.unspentPoints = State.STAT_POINT_BUDGET;
+      State.selectedJobNodes = [];
+      State.isHybridPath = false;
+      State.primaryWeaponId = "W_ID_Keris_WovenFate";
+      State.holsteredWeaponId = "";
+      State.resetRun();
+      openShrine();
+    };
+    el("menu-continue").onclick = () => {
+      State.load();
+      openShrine();
+    };
+  }
+
+  /* ---------------- Shrine (character creator) ---------------- */
+
+  const shrine = { tutorialStep: 0 };
+
+  function statRow(container, stat) {
+    const row = div(container, "stat-row");
+    div(row, "stat-name", stat.toUpperCase());
+    const minus = document.createElement("button");
+    minus.className = "stat-btn"; minus.textContent = "−";
+    const value = div(row, "stat-value", String(State.stats[stat]));
+    const plus = document.createElement("button");
+    plus.className = "stat-btn"; plus.textContent = "+";
+    minus.onclick = () => { if (State.modifyStat(stat, -1)) refreshShrine(); };
+    plus.onclick = () => { if (State.modifyStat(stat, 1)) refreshShrine(); };
+    row.appendChild(minus); row.appendChild(value); row.appendChild(plus);
+    return value;
+  }
+
+  function weaponOption(row) {
+    const option = document.createElement("option");
+    option.value = row.Name;
+    option.textContent = `${row.DisplayName} (${row.CountryOrFaction})`;
+    return option;
+  }
+
+  function fillWeaponSelect(select, selectedId, includeNone) {
+    select.innerHTML = "";
+    if (includeNone) {
+      const none = document.createElement("option");
+      none.value = ""; none.textContent = "— none (Pure path) —";
+      select.appendChild(none);
+    }
+    for (const row of Data.tables.weapons) select.appendChild(weaponOption(row));
+    select.value = selectedId || "";
+  }
+
+  function openShrine() {
+    buildShrineOnce();
+    showScreen("shrine");
+    refreshShrine();
+  }
+
+  let shrineBuilt = false;
+  function buildShrineOnce() {
+    if (shrineBuilt) return;
+    shrineBuilt = true;
+
+    el("shrine-name").value = State.characterName;
+    el("shrine-name").oninput = (e) => { State.characterName = e.target.value || "Wanderer"; };
+
+    shrine.statValues = {
+      Might: statRow(el("shrine-stats"), "Might"),
+      Agility: statRow(el("shrine-stats"), "Agility"),
+      Spirit: statRow(el("shrine-stats"), "Spirit"),
+      Resolve: statRow(el("shrine-stats"), "Resolve"),
+    };
+
+    const lineageBox = el("shrine-lineages");
+    for (const row of Data.rowsWhere("job_lineages", "Category", "Job1")) {
+      const button = document.createElement("button");
+      button.className = "lineage-btn";
+      button.dataset.rowName = row.Name;
+      button.textContent = row.DisplayName;
+      button.title = `${row.CountryOrFaction} — ${Data.weaponTag(row)}`;
+      button.onclick = () => {
+        const family = row.Name.split("_")[0];
+        const already = State.selectedJobNodes.includes(row.Name);
+        if (already) {
+          State.selectedJobNodes = State.selectedJobNodes.filter((n) => n !== row.Name);
+        } else {
+          State.selectedJobNodes.push(row.Name);
+        }
+        State.isHybridPath = new Set(State.selectedJobNodes.map(
+          (n) => n.split("_")[0])).size > 1;
+        void family;
+        refreshShrine();
+      };
+      lineageBox.appendChild(button);
+    }
+
+    const primary = el("shrine-primary");
+    const holstered = el("shrine-holstered");
+    fillWeaponSelect(primary, State.primaryWeaponId, false);
+    fillWeaponSelect(holstered, State.holsteredWeaponId, true);
+    primary.onchange = () => { State.primaryWeaponId = primary.value; refreshShrine(); };
+    holstered.onchange = () => { State.holsteredWeaponId = holstered.value; refreshShrine(); };
+
+    el("shrine-tutorial-next").onclick = () => {
+      shrine.tutorialStep = (shrine.tutorialStep + 1) % 6;
+      refreshShrine();
+    };
+
+    el("shrine-commit").onclick = commitShrine;
+  }
+
+  function refreshShrine() {
+    for (const stat of State.STAT_KEYS) {
+      shrine.statValues[stat].textContent = String(State.stats[stat]);
+    }
+    el("shrine-budget").textContent =
+      `Unspent points: ${State.unspentPoints} / ${State.STAT_POINT_BUDGET}`;
+    el("shrine-path").textContent = State.isHybridPath
+      ? "HYBRID PATH — stat cap 65, holstered weapon unlocked ([Q] swap)"
+      : "PURE PATH — stat cap 80, +20% threshold potency";
+    el("shrine-holstered").disabled = !State.isHybridPath;
+    if (!State.isHybridPath) { State.holsteredWeaponId = ""; el("shrine-holstered").value = ""; }
+
+    for (const button of document.querySelectorAll(".lineage-btn")) {
+      button.classList.toggle("selected",
+        State.selectedJobNodes.includes(button.dataset.rowName));
+    }
+
+    const primaryRow = State.primaryWeaponRow();
+    const skillTag = Data.weaponTag(Data.rowsWhere("job_lineages", "Category", "Job1")
+      .find((r) => State.selectedJobNodes.includes(r.Name)) || {});
+    const penalty = Rules.evaluateWeaponCompatibility(
+      skillTag || State.referenceSkillTag, Data.weaponTag(primaryRow));
+    el("shrine-affinity").textContent = primaryRow.Name
+      ? `Affinity: ${penalty.tier} — ${Math.round(penalty.damage_multiplier * 100)}% damage`
+      : "";
+    if (penalty.tier === "ForeignHeretical") {
+      State.broadcastGuideDialogue("WARNING_FOREIGN_WEAPON", "VioletWarning");
+    }
+
+    const step = shrine.tutorialStep;
+    const tutorialBox = el("shrine-tutorial");
+    if (step === 0) {
+      tutorialBox.textContent = "Master Juan Bungo: “Seal your oath, wanderer. Name yourself, pour your blood (stats), choose your lineage, and take up your blade.”";
+    } else {
+      const row = Data.getRow("tutorial_dialogue", `TUTORIAL_STEP_${step}`);
+      tutorialBox.textContent = row.DialogueText ? `Master Juan Bungo: “${row.DialogueText}”` : "";
+    }
+  }
+
+  function commitShrine() {
+    const eff = State.effectiveStats();
+    State.maxPlayerHp = Math.round(60 + eff.Resolve * 2);
+    State.playerHp = State.maxPlayerHp;
+    State.resetRun();
+    if (!State.isHybridPath && State.selectedJobNodes.length >= 1) {
+      State.broadcastGuideDialogue("PRAISE_PURE_LINEAGE", "Idle");
+    }
+    State.save();
+    openArena();
+  }
+
+  /* ---------------- Arena (canvas combat) ---------------- */
+
+  function openArena() {
+    Arena.open();
+  }
+
+  function elementFor(row) {
+    const text = `${row.DisplayName || ""} ${Data.weaponTag(row)}`.toLowerCase();
+    if (/lightning|thunder|aether|kidlat/.test(text)) return "Lightning";
+    if (/curse|anito|spirit|keris|kris/.test(text)) return "Curse";
+    if (/flame|scorch|burn|sulfur/.test(text)) return "Scorch";
+    return "Physical";
+  }
+
+  class Enemy {
+    constructor(row, waveScale) {
+      this.row = row;
+      this.maxHp = 60 * waveScale;
+      this.hp = this.maxHp;
+      this.maxArmor = 24 * waveScale;
+      this.armor = this.maxArmor;
+      this.baseDamage = 8 * waveScale;
+      this.moveSpeed = 100 + Math.random() * 50;
+      this.isDead = false;
+      this.state = "CHASE";
+      this.windupTimer = 0;
+      this.cooldownTimer = 0;
+      this.nextHeavy = false;
+      this.predicted = Math.round(this.baseDamage);
+      this.statuses = {};
+      this.decayTimer = STATUS_DECAY_INTERVAL;
+      this.x = 520 + Math.random() * 380;
+      this.y = 60 + Math.random() * 420;
+    }
+
+    get isBoss() { return String(this.row.Name || "").startsWith("E_Boss"); }
+
+    takeDamage(amount, element) {
+      if (this.isDead || amount <= 0) return 0;
+      if (element === "Lightning" && this.statuses.Soaked) {
+        const pre = amount;
+        amount *= COMBO_BONUS;
+        delete this.statuses.Soaked;
+        Arena.onComboDetonated(this, amount - pre);
+      }
+      if (this.armor > 0) {
+        const armorDamage = Math.min(this.armor, amount * ARMOR_ABSORB_PCT);
+        this.armor = Math.max(0, this.armor - armorDamage);
+        amount = Math.max(1, amount - armorDamage * ARMOR_MITIGATION);
+      }
+      this.hp = Math.max(0, this.hp - amount);
+      if (this.hp <= 0) { this.isDead = true; Arena.onEnemyDied(this); }
+      return amount;
+    }
+
+    applyStatus(status, stacks) {
+      const result = Rules.applyStatusWithCombo(this.statuses, status, stacks);
+      if (result) Arena.onComboText(`${result.chained_status}! +${Math.round(result.bonus_damage_pct * 100)}%`);
+    }
+
+    physics(delta) {
+      if (this.isDead) return;
+      if (this.state === "WINDUP") {
+        this.windupTimer -= delta;
+        if (this.windupTimer <= 0) this.strike();
+      } else if (this.state === "COOLDOWN") {
+        this.cooldownTimer -= delta;
+        if (this.cooldownTimer <= 0) this.state = "CHASE";
+      } else if (this.state === "CHASE") {
+        const dx = Arena.player.x - this.x;
+        const dy = Arena.player.y - this.y;
+        const distance = Math.hypot(dx, dy);
+        if (distance > AGGRO_RANGE) { /* idle */ }
+        else if (distance > ATTACK_RANGE) {
+          this.x += (dx / distance) * this.moveSpeed * delta;
+          this.y += (dy / distance) * this.moveSpeed * delta;
+        } else {
+          this.beginWindup();
+        }
+      }
+      this.decayTimer -= delta;
+      if (this.decayTimer <= 0) {
+        this.decayTimer = STATUS_DECAY_INTERVAL;
+        for (const key of Object.keys(this.statuses)) {
+          this.statuses[key] -= 1;
+          if (this.statuses[key] <= 0) delete this.statuses[key];
+        }
+      }
+    }
+
+    beginWindup() {
+      this.state = "WINDUP";
+      this.nextHeavy = Math.random() < HEAVY_CHANCE;
+      this.windupTimer = TELEGRAPH_WINDUP;
+      this.predicted = Math.round(this.baseDamage
+        * (this.nextHeavy ? HEAVY_DAMAGE_MULT : 1) * (0.8 + Math.random() * 0.4));
+    }
+
+    strike() {
+      Arena.player.takeDamage(this.predicted);
+      this.state = "COOLDOWN";
+      this.cooldownTimer = POST_ATTACK_COOLDOWN;
+      this.predicted = Math.round(this.baseDamage);
+    }
+
+    statusText() {
+      return Object.keys(this.statuses).map((k) => `${k}x${this.statuses[k]}`).join(" ");
+    }
+
+    draw(ctx) {
+      if (this.isDead) return;
+      const occidental = ["Europe", "America"].includes(this.row.CountryOrFaction);
+      let color = occidental ? "#738cba" : "#b829e3";
+      if (this.state === "WINDUP") color = "#e5e0f2";
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, this.isBoss ? 20 : 13, 0, Math.PI * 2);
+      ctx.fillStyle = color; ctx.fill();
+      ctx.strokeStyle = "rgba(0,0,0,0.4)"; ctx.lineWidth = 1.5; ctx.stroke();
+      const width = this.isBoss ? 56 : 32;
+      if (this.armor > 0) {
+        ctx.fillStyle = "#599ef2";
+        ctx.fillRect(this.x - width / 2, this.y - 29, width * (this.armor / this.maxArmor), 3);
+      }
+      if (this.hp < this.maxHp) {
+        ctx.fillStyle = "#e52633";
+        ctx.fillRect(this.x - width / 2, this.y - 24, width * (this.hp / this.maxHp), 3);
+      }
+      const comboReady = !!this.statuses.Soaked;
+      ctx.fillStyle = this.state === "WINDUP" ? "#ff911a" : (comboReady ? "#27d99b" : "#ece6d9");
+      ctx.font = "12px monospace";
+      ctx.fillText(`${this.state === "WINDUP" ? ">> " : ""}${this.predicted}`, this.x - 30, this.y - 34);
+      const status = this.statusText();
+      if (status) { ctx.fillStyle = "#45d9fa"; ctx.font = "10px monospace"; ctx.fillText(status, this.x - 30, this.y + 30); }
+    }
+  }
+
+  const Arena = {
+    player: null,
+    enemies: [],
+    waveRows: [],
+    currentRoom: {},
+    waveIndex: 0,
+
+    open() {
+      showScreen("arena");
+      if (!this.canvas) this.init();
+      this.loadRoom(0);
+      if (!this.running) { this.running = true; requestAnimationFrame((t) => this.loop(t)); }
+    },
+
+    init() {
+      this.canvas = el("arena-canvas");
+      this.ctx = this.canvas.getContext("2d");
+      this.keys = {};
+      this.mouse = { x: 700, y: 270 };
+      this.lastTime = 0;
+      this.hotbarCooldowns = new Array(9).fill(0);
+      this.comboTimer = null;
+
+      const hotbar = el("hotbar");
+      for (let slot = 0; slot < 9; slot += 1) {
+        const button = document.createElement("button");
+        button.className = "hotbar-btn";
+        button.textContent = String(slot + 1);
+        button.onclick = () => this.useSkill(slot);
+        hotbar.appendChild(button);
+      }
+
+      window.addEventListener("keydown", (e) => {
+        this.keys[e.key.toLowerCase()] = true;
+        if (el("arena").style.display !== "none") {
+          if (e.key.toLowerCase() === "q") this.swapWeapons();
+          const num = parseInt(e.key, 10);
+          if (num >= 1 && num <= 9) this.useSkill(num - 1);
+        }
+      });
+      window.addEventListener("keyup", (e) => { this.keys[e.key.toLowerCase()] = false; });
+      this.canvas.addEventListener("mousemove", (e) => {
+        const rect = this.canvas.getBoundingClientRect();
+        this.mouse.x = (e.clientX - rect.left) * (W / rect.width);
+        this.mouse.y = (e.clientY - rect.top) * (H / rect.height);
+      });
+      this.canvas.addEventListener("mousedown", (e) => {
+        if (e.button === 0) this.playerAttack(false);
+        if (e.button === 2) this.playerAttack(true);
+      });
+      this.canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
+      el("next-room").onclick = () => { el("next-room").style.display = "none"; this.loadRoom(0); };
+      el("run-overlay").onclick = () => {
+        el("run-overlay").style.display = "none";
+        State.currentRoomDepth = 0;
+        State.save();
+        openShrine();
+      };
+    },
+
+    loadRoom(waveIndex) {
+      const rooms = Data.tables.roguelike_rooms;
+      if (State.currentRoomDepth >= rooms.length) { this.runComplete(true); return; }
+      this.currentRoom = rooms[State.currentRoomDepth];
+      State.currentRoomDepth += 1;
+      this.waveIndex = waveIndex || 0;
+
+      el("room-label").textContent =
+        `Act ${State.currentAct} — ${this.currentRoom.DisplayName}`;
+      el("wave-label").textContent = this.currentRoom.EnemyWave || "";
+
+      this.waveRows = this.parseWaves(this.currentRoom.EnemyWave || "");
+      el("next-room").style.display = "none";
+      el("run-overlay").style.display = "none";
+
+      this.player = {
+        x: 150, y: H / 2, hp: State.playerHp, maxHp: State.maxPlayerHp,
+        facing: { x: 1, y: 0 }, normalCd: 0, heavyCd: 0,
+        takeDamage: (amount) => {
+          State.playerHp = Math.max(0, State.playerHp - amount);
+          this.player.hp = State.playerHp;
+          this.refreshHud();
+          if (State.playerHp <= 0) this.runComplete(false);
+        },
+      };
+      this.enemies = [];
+      this.refreshHud();
+      if (this.waveRows.length === 0) {
+        State.broadcastGuideDialogue("TUTORIAL_STEP_4", "EmberGlow");
+        this.roomCleared();
+      } else {
+        this.spawnWave();
+      }
+    },
+
+    parseWaves(text) {
+      const waves = [];
+      const bossMatch = text.match(/Boss:\s*([A-Za-z ,'\-]+?)\s*\(/);
+      if (bossMatch) return [bossMatch[1].trim()];
+      const re = /(\d+)x\s+([A-Za-z][A-Za-z\- ]*?)(?=\s*\+|\s*\.|$)/g;
+      let match;
+      while ((match = re.exec(text)) !== null) {
+        for (let i = 0; i < parseInt(match[1], 10); i += 1) waves.push(match[2].trim());
+      }
+      return waves;
+    },
+
+    findEnemyRow(displayName) {
+      const needle = displayName.toLowerCase();
+      for (const row of Data.tables.enemies) {
+        const hay = String(row.DisplayName || "").toLowerCase();
+        if (hay.includes(needle) || needle.includes(hay)) return row;
+      }
+      return null;
+    },
+
+    spawnWave() {
+      const perWave = 2;
+      let spawned = 0;
+      while (spawned < perWave && this.waveRows.length > 0) {
+        const name = this.waveRows.shift();
+        const row = this.findEnemyRow(name);
+        if (!row) continue;
+        const waveScale = 1 + 0.15 * (State.currentRoomDepth - 1);
+        const enemy = new Enemy(row, this.waveIndex === 0 && row.Name.startsWith("E_Boss") ? 3 * waveScale : waveScale);
+        this.enemies.push(enemy);
+        spawned += 1;
+      }
+      if (this.enemies.length === 0 && this.waveRows.length === 0) this.roomCleared();
+    },
+
+    onEnemyDied(enemy) {
+      State.killsThisRun += 1;
+      this.enemies = this.enemies.filter((e) => e !== enemy);
+      if (this.enemies.length === 0) {
+        if (this.waveRows.length === 0) this.roomCleared();
+        else { this.waveIndex += 1; this.spawnWave(); }
+      }
+    },
+
+    roomCleared() {
+      State.roomsCleared += 1;
+      State.playerHp = Math.min(State.maxPlayerHp, State.playerHp + ROOM_CLEAR_BONUS_HP);
+      Rules.resetCombatDialogueCooldown();
+      State.save();
+      if (State.currentRoomDepth % 3 === 0) State.currentAct += 1;
+      const rooms = Data.tables.roguelike_rooms;
+      if (State.currentRoomDepth >= rooms.length) { this.runComplete(true); return; }
+      el("next-room").style.display = "block";
+      el("wave-label").textContent = `Room cleared! +${ROOM_CLEAR_BONUS_HP} HP restored`;
+      this.refreshHud();
+    },
+
+    runComplete(victorious) {
+      State.save();
+      const overlay = el("run-overlay");
+      overlay.style.display = "flex";
+      overlay.textContent = victorious
+        ? `RUN COMPLETE — the archipelago sings of you, ${State.characterName}!\n${State.roomsCleared} rooms cleared, ${State.killsThisRun} heretics felled\n(click to return to the Shrine)`
+        : `YOU HAVE FALLEN, ${State.characterName}...\n${State.roomsCleared} rooms, ${State.killsThisRun} kills\n(click to return to the Shrine)`;
+    },
+
+    refreshHud() {
+      const bar = el("hud-hp");
+      bar.max = State.maxPlayerHp;
+      bar.value = State.playerHp;
+      el("hud-hp-text").textContent = `${Math.ceil(State.playerHp)} / ${State.maxPlayerHp}`;
+      const primary = State.primaryWeaponRow();
+      let text = `Weapon: ${primary.DisplayName || "None"}`;
+      if (State.holsteredWeaponId) {
+        text += `   |   Holstered: ${State.holsteredWeaponRow().DisplayName || "None"}`;
+      }
+      el("hud-weapon").textContent = text;
+    },
+
+    onComboText(text) {
+      const label = el("hud-combo");
+      label.textContent = `COMBO: ${text}`;
+      clearTimeout(this.comboTimer);
+      this.comboTimer = setTimeout(() => { label.textContent = ""; }, 2000);
+    },
+
+    onComboDetonated(enemy, bonus) {
+      this.onComboText(`DETONATION! +${Math.round(bonus)} dmg`);
+    },
+
+    weaponPenalty() {
+      return Rules.evaluateWeaponCompatibility(
+        State.referenceSkillTag || this.currentSkillTag(), Data.weaponTag(State.primaryWeaponRow()));
+    },
+
+    currentSkillTag() {
+      const nodes = State.selectedJobNodes;
+      if (nodes.length === 0) return "";
+      const row = Data.rowsWhere("job_lineages", "Category", "Job1").find((r) => nodes.includes(r.Name));
+      return row ? Data.weaponTag(row) : "";
+    },
+
+    playerAttack(isHeavy) {
+      const player = this.player;
+      if (!player || State.playerHp <= 0) return;
+      if (isHeavy ? player.heavyCd > 0 : player.normalCd > 0) return;
+      if (isHeavy) player.heavyCd = HEAVY_COOLDOWN; else player.normalCd = NORMAL_COOLDOWN;
+
+      const weaponRow = State.primaryWeaponRow();
+      const penalty = Rules.evaluateWeaponCompatibility(
+        State.referenceSkillTag || this.currentSkillTag(), Data.weaponTag(weaponRow));
+      const stats = State.effectiveStats();
+      let damage = Rules.weaponDamage(weaponRow, stats) * penalty.damage_multiplier;
+      if (isHeavy) damage *= HEAVY_PLAYER_MULT;
+
+      const dx = this.mouse.x - player.x;
+      const dy = this.mouse.y - player.y;
+      if (Math.hypot(dx, dy) > 1) player.facing = { x: dx / Math.hypot(dx, dy), y: dy / Math.hypot(dx, dy) };
+
+      const element = elementFor(weaponRow);
+      for (const enemy of this.enemies) {
+        const ex = enemy.x - player.x;
+        const ey = enemy.y - player.y;
+        const distance = Math.hypot(ex, ey);
+        if (distance > PLAYER_ATTACK_RANGE) continue;
+        const angle = Math.acos(Math.max(-1, Math.min(1,
+          (ex * player.facing.x + ey * player.facing.y) / (distance || 1))));
+        if (angle > (PLAYER_ATTACK_ARC_DEG * Math.PI / 180) * 0.5) continue;
+        enemy.takeDamage(damage, element);
+      }
+
+      if (penalty.backlash_chance > 0) {
+        const backlash = Rules.rollBacklash(penalty, State.maxPlayerHp);
+        if (backlash) {
+          player.takeDamage(backlash.self_damage);
+          this.onComboText(`BACKLASH! -${Math.round(backlash.self_damage)} HP`);
+        }
+      }
+    },
+
+    useSkill(slot) {
+      if (this.hotbarCooldowns[slot] > 0 || !this.player) return;
+      const skills = Data.tables.job_skills;
+      if (!skills || skills.length === 0) return;
+      const skill = skills[slot % skills.length];
+      const penalty = Rules.evaluateWeaponCompatibility(
+        Data.weaponTag(skill), Data.weaponTag(State.primaryWeaponRow()));
+      const damage = Rules.weaponDamage(skill, State.effectiveStats()) * penalty.damage_multiplier;
+
+      let target = null;
+      let bestDistance = 260;
+      for (const enemy of this.enemies) {
+        const distance = Math.hypot(enemy.x - this.player.x, enemy.y - this.player.y);
+        if (distance < bestDistance) { bestDistance = distance; target = enemy; }
+      }
+      if (target) {
+        const status = this.statusFromSkill(skill);
+        const element = status === "Shocked" ? "Lightning" : "Physical";
+        target.takeDamage(damage, element);
+        if (status) target.applyStatus(status);
+        State.referenceSkillTag = Data.weaponTag(skill);
+        if (penalty.backlash_chance > 0) {
+          const backlash = Rules.rollBacklash(penalty, State.maxPlayerHp);
+          if (backlash) {
+            this.player.takeDamage(backlash.self_damage);
+            State.broadcastGuideDialogue("WARNING_BACKLASH_ARTIFACT", "VioletWarning");
+          }
+        }
+      }
+      this.hotbarCooldowns[slot] = 3.0 + penalty.extra_cooldown * 1.5;
+      Rules.advanceCombatTurn();
+    },
+
+    statusFromSkill(skill) {
+      const text = `${skill.DisplayName || ""} ${skill.ThresholdBonusEffect || ""}`.toLowerCase();
+      if (/lightning|shock/.test(text)) return "Shocked";
+      if (/curse|anito/.test(text)) return "Cursed";
+      if (/bleed/.test(text)) return "Bleed";
+      if (/soak|monsoon/.test(text)) return "Soaked";
+      if (/scorch|burn/.test(text)) return "Scorched";
+      return "";
+    },
+
+    swapWeapons() {
+      if (!State.holsteredWeaponId) return;
+      const previous = State.primaryWeaponId;
+      State.primaryWeaponId = State.holsteredWeaponId;
+      State.holsteredWeaponId = previous;
+      this.refreshHud();
+      const penalty = Rules.evaluateWeaponCompatibility(
+        State.referenceSkillTag || this.currentSkillTag(), Data.weaponTag(State.primaryWeaponRow()));
+      if (penalty.tier === "ForeignHeretical"
+        && Rules.shouldWarnInCombat(State.primaryWeaponId)) {
+        State.broadcastGuideDialogue("WARNING_FOREIGN_WEAPON", "VioletWarning");
+      }
+    },
+
+    loop(time) {
+      if (!this.running) return;
+      const delta = Math.min(0.05, (time - (this.lastTime || time)) / 1000);
+      this.lastTime = time;
+
+      const player = this.player;
+      if (player && State.playerHp > 0 && el("next-room").style.display !== "block") {
+        let vx = 0;
+        let vy = 0;
+        if (this.keys.a || this.keys.arrowleft) vx -= 1;
+        if (this.keys.d || this.keys.arrowright) vx += 1;
+        if (this.keys.w || this.keys.arrowup) vy -= 1;
+        if (this.keys.s || this.keys.arrowdown) vy += 1;
+        const length = Math.hypot(vx, vy);
+        if (length > 0) {
+          player.x += (vx / length) * PLAYER_SPEED * delta;
+          player.y += (vy / length) * PLAYER_SPEED * delta;
+          player.facing = { x: vx / length, y: vy / length };
+        }
+        player.x = Math.max(20, Math.min(W - 20, player.x));
+        player.y = Math.max(20, Math.min(H - 20, player.y));
+        player.normalCd = Math.max(0, player.normalCd - delta);
+        player.heavyCd = Math.max(0, player.heavyCd - delta);
+      }
+
+      for (const enemy of this.enemies) enemy.physics(delta);
+
+      for (let slot = 0; slot < this.hotbarCooldowns.length; slot += 1) {
+        if (this.hotbarCooldowns[slot] > 0) {
+          this.hotbarCooldowns[slot] = Math.max(0, this.hotbarCooldowns[slot] - delta);
+        }
+        const button = el("hotbar").children[slot];
+        const cd = this.hotbarCooldowns[slot];
+        button.disabled = cd > 0;
+        button.textContent = cd > 0 ? String(Math.ceil(cd)) : String(slot + 1);
+      }
+
+      this.draw();
+      requestAnimationFrame((t) => this.loop(t));
+    },
+
+    draw() {
+      const ctx = this.ctx;
+      ctx.fillStyle = "#171921";
+      ctx.fillRect(0, 0, W, H);
+      ctx.strokeStyle = "rgba(39,217,155,0.06)";
+      for (let x = 0; x < W; x += 48) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+      }
+      for (let y = 0; y < H; y += 48) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+      }
+
+      const player = this.player;
+      if (player) {
+        ctx.beginPath();
+        ctx.arc(player.x, player.y, 16, 0, Math.PI * 2);
+        ctx.fillStyle = "#26d99b"; ctx.fill();
+        ctx.strokeStyle = "rgba(0,0,0,0.35)"; ctx.lineWidth = 1.5; ctx.stroke();
+        ctx.strokeStyle = "rgba(217,222,230,0.9)"; ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(player.x, player.y);
+        ctx.lineTo(player.x + player.facing.x * 26, player.y + player.facing.y * 26);
+        ctx.stroke();
+      }
+
+      for (const enemy of this.enemies) enemy.draw(ctx);
+    },
+  };
+
+  /* ---------------- Boot ---------------- */
+
+  function boot() {
+    Data.loadEmbedded(window.__TIDES_DATA__);
+    buildMenu();
+    showScreen("menu");
+  }
+
+  window.TidesGame = { boot, Arena, openShrine };
+  document.addEventListener("DOMContentLoaded", boot);
+})();
+</script>
+</body>
+</html>
