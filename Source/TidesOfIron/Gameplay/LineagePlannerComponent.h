@@ -1,0 +1,137 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Components/ActorComponent.h"
+#include "GameplayTagContainer.h"
+#include "UI/CombatSkillSlotWidget.h"
+#include "LineagePlannerComponent.generated.h"
+
+class UAbilitySystemComponent;
+class UGameplayEffect;
+
+USTRUCT(BlueprintType)
+struct FWeaponPenaltyModifiers
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	EWeaponAffinityMatch AffinityTier = EWeaponAffinityMatch::Native;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	float DamageMultiplier = 1.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	float ResourceCostMultiplier = 1.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 ExtraCooldown = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	bool bDisableThresholds = false;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	float BacklashChance = 0.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	bool bTriggersCorruptedHybrid = false;
+};
+
+USTRUCT(BlueprintType)
+struct FBuildPreviewState
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 PendingMight = 10;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 PendingAgility = 10;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 PendingSpirit = 10;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 PendingResolve = 10;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	int32 UnspentPoints = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	TArray<FName> SelectedJobNodeIDs;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite)
+	bool bIsHybridPath = false;
+};
+
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnActiveWeaponSwapped, FGameplayTag, NewActiveWeaponTag, FGameplayTag, HolsteredWeaponTag);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnBacklashTriggered, float, SelfDamageDealt, FName, CorruptedEffectID);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnPreviewStateChanged, const FBuildPreviewState&, UpdatedPreview);
+
+UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
+class TIDESOFIRON_API ULineagePlannerComponent : public UActorComponent
+{
+	GENERATED_BODY()
+
+public:
+	ULineagePlannerComponent();
+
+	/** Evaluates weapon vs. skill affinity and returns exact combat penalties & backlash chance */
+	UFUNCTION(BlueprintCallable, Category = "Lineage|Weapons")
+	FWeaponPenaltyModifiers EvaluateWeaponCompatibility(
+		const FGameplayTag& NativeSkillWeaponTag,
+		const FGameplayTag& EquippedWeaponTag
+	) const;
+
+	/** Swaps Primary and Holstered weapons in combat and notifies HUD */
+	UFUNCTION(BlueprintCallable, Category = "Lineage|Weapons")
+	void SwapActiveWeapon();
+
+	/** Rolls backlash chance when casting a Foreign/Heretical weapon combination */
+	UFUNCTION(BlueprintCallable, Category = "Lineage|Combat")
+	bool TryTriggerBacklashAndCorruption(
+		UAbilitySystemComponent* ASC,
+		const FWeaponPenaltyModifiers& PenaltyInfo,
+		float MaxPlayerHP,
+		FName CorruptedEffectID
+	);
+
+	/** Applies soft diminishing returns above 50 stat points and enforces Pure (80) vs Hybrid (65) cap */
+	UFUNCTION(BlueprintPure, Category = "Lineage|Stats")
+	float CalculateEffectiveStat(int32 RawStatPoints, bool bHybridPath) const;
+
+	/** Modifies pending stat allocation in Shrine UI preview */
+	UFUNCTION(BlueprintCallable, Category = "Lineage|Shrine")
+	bool ModifyPreviewStat(FName StatName, int32 Delta);
+
+	/** Toggles a SEA or Occidental job node and recalculates Pure vs Hybrid status */
+	UFUNCTION(BlueprintCallable, Category = "Lineage|Shrine")
+	void TogglePreviewJobNode(FName NodeID, FName LineageOrigin);
+
+	UFUNCTION(BlueprintPure, Category = "Lineage|Weapons")
+	FGameplayTag GetActiveWeaponTag() const { return PrimaryWeaponTag; }
+
+	UFUNCTION(BlueprintPure, Category = "Lineage|Weapons")
+	FGameplayTag GetHolsteredWeaponTag() const { return HolsteredWeaponTag; }
+
+	UPROPERTY(BlueprintAssignable, Category = "Lineage|Events")
+	FOnActiveWeaponSwapped OnActiveWeaponSwapped;
+
+	UPROPERTY(BlueprintAssignable, Category = "Lineage|Events")
+	FOnBacklashTriggered OnBacklashTriggered;
+
+	UPROPERTY(BlueprintAssignable, Category = "Lineage|Events")
+	FOnPreviewStateChanged OnPreviewStateChanged;
+
+protected:
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Lineage|Weapons")
+	FGameplayTag PrimaryWeaponTag;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Lineage|Weapons")
+	FGameplayTag HolsteredWeaponTag;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Lineage|Shrine")
+	FBuildPreviewState CurrentPreview;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Lineage|Shrine")
+	TMap<FName, FName> NodeLineageOrigins;
+};
