@@ -1,7 +1,7 @@
 "use strict";
-/* Headless smoke test: runs the real game boot + arena logic under a minimal
- * DOM stub in Node. Catches null-element crashes and logic errors without a
- * browser. Run: node tests/smoke_dom.js */
+/* Headless smoke test for the 8-bit roguelike rebuild: runs the real boot,
+ * forge, shrine, arena waves, combat, cards, and save flow under a minimal
+ * DOM stub in Node. Run: node tests/smoke_dom.js */
 
 const fs = require("fs");
 const path = require("path");
@@ -34,8 +34,9 @@ function fakeElement(id) {
   };
 }
 
+const SCREENS = ["loading", "menu", "shrine", "arena", "story"];
 const elements = new Map();
-for (const screenId of ["menu", "shrine", "arena"]) elements.set(screenId, fakeElement(screenId));
+for (const screenId of SCREENS) elements.set(screenId, fakeElement(screenId));
 const documentStub = {
   getElementById(id) {
     if (!elements.has(id)) elements.set(id, fakeElement(id));
@@ -43,7 +44,7 @@ const documentStub = {
   },
   createElement() { return fakeElement("created"); },
   querySelectorAll(selector) {
-    if (selector === ".screen") return ["menu", "shrine", "arena"].map((id) => elements.get(id));
+    if (selector === ".screen") return SCREENS.map((id) => elements.get(id));
     return [];
   },
   addEventListener() {},
@@ -57,6 +58,7 @@ const sandbox = {
   requestAnimationFrame() {},
   Math,
   JSON,
+  performance,
 };
 sandbox.localStorage = {
   store: new Map(),
@@ -98,49 +100,51 @@ function step(label, fn) {
 const TIDES = vm.runInContext("TIDES", context);
 const Game = sandbox.TidesGame;
 
-step("boot()", () => Game.boot());
-
-step("menu visible", () => {
-  if (elements.get("menu").style.display !== "flex") throw new Error("menu not shown");
+step("boot() starts on loading screen", () => {
+  Game.boot();
+  if (elements.get("loading").style.display !== "flex") throw new Error("loading not shown");
 });
 
-step("shrine build + refresh", () => {
+step("forge runAllSync finishes -> menu visible", () => {
+  Game.Forge.runAllSync();
+  if (!Game.Forge.finished) throw new Error("forge not finished");
+  if (elements.get("menu").style.display !== "flex") throw new Error("menu not shown");
+  if (!Game.Forge.sprites.player || !Object.keys(Game.Forge.sprites.enemies).length) throw new Error("sprites not forged");
+});
+
+step("story screen opens", () => {
+  Game.buildMenu();
+  elements.get("menu-story").onclick();
+  if (elements.get("story").style.display !== "flex") throw new Error("story not shown");
+  if (!elements.get("story-text").textContent.length) throw new Error("story text empty");
+});
+
+step("shrine build + budget", () => {
   Game.openShrine();
   if (elements.get("shrine").style.display !== "flex") throw new Error("shrine not shown");
   if (!elements.get("shrine-budget").textContent.includes("40")) throw new Error("budget text wrong");
 });
 
-step("lineage select -> pure path", () => {
+step("lineage select -> pure path flags", () => {
   const buttons = elements.get("shrine-lineages").children;
-  if (buttons.length !== 8) throw new Error(`expected 8 Job1 buttons, got ${buttons.length}`);
+  const job1 = TIDES.Data.tables.job_lineages.filter((r) => r.Category === "Job1");
+  if (buttons.length !== job1.length) throw new Error(`expected ${job1.length} Job1 buttons, got ${buttons.length}`);
   buttons[0].onclick();
-  if (TIDES.State.isHybridPath !== false) throw new Error("single lineage should be pure");
+  if (!TIDES.State.selectedJobNodes.length) throw new Error("lineage not selected");
 });
 
-step("second lineage -> hybrid path", () => {
-  const buttons = elements.get("shrine-lineages").children;
-  buttons[2].onclick();
-  if (TIDES.State.isHybridPath !== true) throw new Error("two families should be hybrid");
-});
-
-step("commit shrine -> arena opens", () => {
+step("commit shrine -> arena opens + wave 1 incoming", () => {
   elements.get("shrine-commit").onclick();
   if (elements.get("arena").style.display !== "flex") throw new Error("arena not shown");
+  if (!Game.Arena.running) throw new Error("arena not running");
+  if (!Game.Arena.betweenWaves) throw new Error("betweenWaves not set");
 });
 
-step("wave parsing (multi-wave room)", () => {
+step("parseWaves (wave list)", () => {
   const waves = Game.Arena.parseWaves("Wave 1: 2x Aswang Stalker. Wave 2: 1x Mambabarang Hexer.");
-  if (waves.length !== 3 || waves[0] !== "Aswang Stalker") throw new Error(`got ${JSON.stringify(waves)}`);
-});
-
-step("wave parsing (boss room)", () => {
-  const waves = Game.Arena.parseWaves("Boss: Bakunawa, the Moon-Devourer (E_Boss_Bakunawa), phase ladder.");
-  if (waves.length !== 1 || !waves[0].includes("Bakunawa")) throw new Error(`got ${JSON.stringify(waves)}`);
-});
-
-step("wave parsing (elite room)", () => {
-  const waves = Game.Arena.parseWaves("Elite: 1x White Sun Inquisitor + 1x Cog-Elephant War Engine. Reinforcement.");
-  if (waves.length !== 2) throw new Error(`got ${JSON.stringify(waves)}`);
+  if (waves.length !== 2) throw new Error(`expected 2 waves, got ${waves.length}`);
+  const units = waves.reduce((n, w) => n + w.spawns.reduce((m, s) => m + s.count, 0), 0);
+  if (units !== 3) throw new Error(`expected 3 spawn units, got ${units}`);
 });
 
 step("findEnemyRow", () => {
@@ -148,51 +152,81 @@ step("findEnemyRow", () => {
   if (!row || !String(row.Name).length) throw new Error("row not found");
 });
 
-step("spawnWave + enemy physics tick", () => {
-  Game.Arena.spawnWave();
+step("waves advance over ticks + combat ticks survive", () => {
+  Game.Arena.player.hp = 1e9;
+  for (let i = 0; i < 90; i += 1) Game.Arena.update(1 / 60);
+  if (Game.Arena.wave !== 1) throw new Error(`wave should be 1, got ${Game.Arena.wave}`);
   if (Game.Arena.enemies.length === 0) throw new Error("no enemies spawned");
-  for (let i = 0; i < 120; i += 1) {
-    for (const enemy of [...Game.Arena.enemies]) enemy.physics(1 / 60);
-  }
+  for (let i = 0; i < 240; i += 1) Game.Arena.update(1 / 60);
+  if (!Game.Arena.running) throw new Error("arena should keep running (player kept alive)");
+  Game.Arena.player.hp = Game.Arena.player.maxHp;
 });
 
-step("enemy damage + armor + combo detonation", () => {
-  const enemy = Game.Arena.enemies[0];
-  if (!enemy) throw new Error("no enemy left to hit");
-  enemy.applyStatus("Soaked");
-  if (!enemy.statuses.Soaked) throw new Error("Soaked not applied");
-  const dealt = enemy.takeDamage(20, "Lightning");
+step("combo: Soaked + Lightning > raw", () => {
+  const enemy = Game.Arena.spawnEnemy("E_Aswang_Stalker", false);
+  enemy.hp = 10000;
+  enemy.statuses.Soaked = 5;
+  const raw = 20;
+  const dealt = Game.Arena.hitEnemy(enemy, raw, "Lightning");
+  if (!(dealt > raw)) throw new Error(`combo should boost damage, got ${dealt}`);
   if (enemy.statuses.Soaked) throw new Error("Soaked should be consumed");
-  if (!(dealt > 20)) throw new Error(`combo should boost damage, got ${dealt}`);
 });
 
-step("enemy death -> died path", () => {
-  const enemy = Game.Arena.enemies[0];
-  if (enemy) {
-    const before = Game.Arena.enemies.length;
-    enemy.takeDamage(99999, "Physical");
-    if (Game.Arena.enemies.length !== before - 1) throw new Error("death not processed");
-  }
+step("kill enemy grants xp", () => {
+  const before = Game.Run.kills;
+  const enemy = Game.Arena.spawnEnemy("E_Aswang_Stalker", false);
+  Game.Arena.hitEnemy(enemy, 999999, "Physical");
+  if (Game.Run.kills !== before + 1) throw new Error("kill not counted");
 });
 
-step("player attack (no crash, cooldown gated)", () => {
-  Game.Arena.playerAttack(true);
+step("player attack cooldown gating", () => {
+  Game.Arena.aimX = 700;
+  Game.Arena.aimY = 400;
+  Game.Arena.normalCd = 0;
   Game.Arena.playerAttack(false);
+  if (!(Game.Arena.normalCd > 0)) throw new Error("normal cooldown not set");
 });
 
-step("skill cast (no crash, cooldown set)", () => {
+step("skill cast sets cooldown", () => {
+  Game.Arena.hotbarCooldowns[0] = 0;
   Game.Arena.useSkill(0);
   if (!(Game.Arena.hotbarCooldowns[0] > 0)) throw new Error("cooldown not applied");
 });
 
 step("weapon swap (no crash)", () => Game.Arena.swapWeapons());
 
-step("save roundtrip", () => {
-  if (!TIDES.State.save()) throw new Error("save failed");
-  const act = TIDES.State.currentAct;
-  TIDES.State.currentAct = 99;
-  if (!TIDES.State.load()) throw new Error("load failed");
-  if (TIDES.State.currentAct !== act) throw new Error("act not restored");
+step("level-up -> card offer pauses, card click resumes", () => {
+  Game.Arena.gainXp(5000);
+  if (!Game.Arena.paused) throw new Error("game should pause on level-up");
+  if (elements.get("card-overlay").style.display !== "flex") throw new Error("card overlay not shown");
+  const cards = elements.get("card-row").children;
+  if (cards.length !== 3) throw new Error(`expected 3 cards, got ${cards.length}`);
+  cards[0].onclick();
+  if (Game.Arena.paused) throw new Error("game should resume after card");
+  if (elements.get("card-overlay").style.display === "flex") throw new Error("card overlay should hide");
+});
+
+step("Run save/load roundtrip", () => {
+  Game.Run.stage = 7;
+  Game.Run.level = 9;
+  if (!Game.Run.save()) throw new Error("save failed");
+  Game.Run.stage = 1;
+  Game.Run.level = 1;
+  if (!Game.Run.load()) throw new Error("load failed");
+  if (Game.Run.stage !== 7 || Game.Run.level !== 9) throw new Error("run state not restored");
+  Game.Run.clearSave();
+  if (Game.Run.hasSave()) throw new Error("save not cleared");
+});
+
+step("derive() sane stats", () => {
+  const d = Game.derive();
+  if (!(d.maxHp > 50) || !(d.speed > 100) || !(d.crit >= 0 && d.crit <= 0.75)) {
+    throw new Error(`bad derived stats: ${JSON.stringify(d)}`);
+  }
+});
+
+step("draw() is headless-safe", () => {
+  Game.Arena.draw();
 });
 
 console.log(failures === 0 ? "\nSMOKE TEST PASS" : `\n${failures} SMOKE FAILURES`);

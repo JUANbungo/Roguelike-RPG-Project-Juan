@@ -1,1357 +1,1851 @@
-/* TIDES OF IRON & SPIRIT — browser game (DOM screens + canvas arena).
- * Requires TIDES.EMBEDDED_DATA (injected by tools/build_web.py) and web/rules.js.
- * All game data comes from Data/*.json via the embedded tables. */
+/* TIDES OF IRON & SPIRIT — 8-bit 2.5D roguelike (pure canvas, zero image files).
+ * Every sprite is forged procedurally at boot (real loading steps, real progress).
+ * Requires web/rules.js (TIDES) + Data/*.json injected as __TIDES_DATA__.
+ * Created & Directed by John Albert Datu. */
 "use strict";
 
 (function () {
   const W = 960;
   const H = 540;
-  const ROOM_CLEAR_BONUS_HP = 10;
-  const AGGRO_RANGE = 460;
-  const ATTACK_RANGE = 48;
-  const TELEGRAPH_WINDUP = 1.15;
-  const POST_ATTACK_COOLDOWN = 1.4;
-  const HEAVY_CHANCE = 0.35;
-  const HEAVY_DAMAGE_MULT = 2.0;
-  const ARMOR_ABSORB_PCT = 0.45;
-  const ARMOR_MITIGATION = 0.45;
-  const COMBO_BONUS = 1.45;
-  const STATUS_DECAY_INTERVAL = 5.0;
-  const PLAYER_SPEED = 260;
-  const PLAYER_ATTACK_RANGE = 78;
-  const PLAYER_ATTACK_ARC_DEG = 80;
-  const NORMAL_COOLDOWN = 0.45;
-  const HEAVY_COOLDOWN = 1.3;
-  const HEAVY_PLAYER_MULT = 2.2;
-  const BOSS_RANGED_INTERVAL = 3.2;
-  const BOSS_TRAP_INTERVAL = 4.6;
-  const BOSS_RANGED_WINDUP = 0.9;
-  const BOSS_RANGED_COOLDOWN = 1.6;
-  const TRAP_FUSE = 1.25;
-  const TRAP_RADIUS = 52;
-  const PROJECTILE_SPEED = 300;
-  const PROJECTILE_HIT_RADIUS = 20;
-  const VFX_ATLAS = { bolt: "vfx_bolt", splash: "vfx_splash", curse: "vfx_curse", slash: "vfx_blood", embers: "vfx_ember" };
+  const GROUND_TOP = 316;
+  const STAGES = 13;
+  const WAVES_PER_STAGE = 10;
+  const PLAYER_SPEED = 250;
+  const NORMAL_COOLDOWN = 0.42;
+  const HEAVY_COOLDOWN = 1.25;
+  const DODGE_COOLDOWN = 1.4;
+  const DODGE_IFRAMES = 0.4;
+  const HIT_COMBOS = {
+    Soaked: { status: "Soaked", pct: 0.45 },
+    Lightning: { status: "Soaked", pct: 0.45 },
+    Shocked: { status: "Shocked", pct: 0.30 },
+    Curse: { status: "Cursed", pct: 0.30 },
+    Cursed: { status: "Cursed", pct: 0.30 },
+    Bleed: { status: "Bleed", pct: 0.15 },
+  };
 
   const { Rules, Data, State } = TIDES;
-
-  /* ---------------- Art assets (16-bit atlases, embedded data URIs) ------- */
-
-  const Assets = { images: {} };
-
-  function loadAssets(done) {
-    const entries = Object.entries(window.__TIDES_ASSETS__ || {});
-    if (typeof Image === "undefined" || entries.length === 0) { done(); return; }
-    let pending = entries.length;
-    for (const [key, uri] of entries) {
-      const img = new Image();
-      img.onload = () => { Assets.images[key] = img; pending -= 1; if (pending === 0) done(); };
-      img.onerror = () => { pending -= 1; if (pending === 0) done(); };
-      img.src = uri;
-    }
-  }
-
-  function spriteMeta(key) { return (window.__TIDES_ASSET_META__ || {})[key]; }
-
-  /* Draws one frame from an atlas, bottom-center anchored on (x, y).
-   * Falls back gracefully (returns false) when art is unavailable. */
-  function drawFrame(ctx, key, frameIndex, x, y, scale, flip, brighten) {
-    const meta = spriteMeta(key);
-    const img = Assets.images["atlas_" + key];
-    if (!meta || !img || frameIndex >= meta.frames) return false;
-    const col = frameIndex % meta.cols;
-    const row = Math.floor(frameIndex / meta.cols);
-    const width = meta.frame_w * scale;
-    const height = meta.frame_h * scale;
-    ctx.save();
-    ctx.translate(x, y);
-    if (flip) ctx.scale(-1, 1);
-    if (brighten) ctx.filter = "brightness(1.9)";
-    ctx.drawImage(img, col * meta.frame_w, row * meta.frame_h, meta.frame_w, meta.frame_h,
-      -width / 2, -height / 2, width, height);
-    ctx.restore();
-    return true;
-  }
-
-  function drawShadow(ctx, x, y, radius) {
-    ctx.beginPath();
-    ctx.ellipse(x, y, radius, radius * 0.3, 0, 0, Math.PI * 2);
-    ctx.fillStyle = "rgba(0,0,0,0.35)";
-    ctx.fill();
-  }
-
-  /* Draws the current sprite-sheet frame for a VFX kind; returns false when
-   * no atlas exists so callers can fall back to canvas-drawn effects. */
-  function drawVfxSprite(ctx, kind, x, y, progress) {
-    const key = VFX_ATLAS[kind];
-    if (!key) return false;
-    const meta = spriteMeta(key);
-    if (!meta || !Assets.images["atlas_" + key]) return false;
-    const frame = Math.min(meta.frames - 1, Math.floor(progress * meta.frames));
-    const scale = 110 / Math.max(meta.frame_w, meta.frame_h);
-    ctx.globalAlpha = Math.max(0, 1 - progress * 0.9);
-    drawFrame(ctx, key, frame, x, y - 10, scale, false, false);
-    ctx.globalAlpha = 1;
-    return true;
-  }
-
-  function el(id) { return document.getElementById(id); }
-  function div(parent, className, text) {
+  const el = (id) => document.getElementById(id);
+  const div = (parent, className, text) => {
     const node = document.createElement("div");
     if (className) node.className = className;
     if (text !== undefined) node.textContent = text;
     parent.appendChild(node);
     return node;
-  }
+  };
+  const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+  const dist = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
+
   function showScreen(id) {
     for (const screen of document.querySelectorAll(".screen")) {
       screen.style.display = screen.id === id ? "flex" : "none";
     }
   }
 
-  /* ---------------- Guide Box (Master Juan Bungo) ---------------- */
+  /* ================= tiny WebAudio synth (no files) ================= */
 
-  const REACTION_COLORS = {
-    Idle: "#27D99B",
-    EmberGlow: "#E8922D",
-    VioletWarning: "#B829E3",
-  };
-  const guideBox = {
-    timer: null,
-    show(triggerId, reaction) {
-      const box = el("guide-box");
-      const dialogue = Data.getRow("guide_dialogue", triggerId);
-      const text = dialogue.DialogueText || Data.getRow("tutorial_dialogue", triggerId).DialogueText || "";
-      if (!text) return;
-      el("guide-text").textContent = text;
-      const color = REACTION_COLORS[reaction] || REACTION_COLORS.Idle;
-      box.style.borderColor = color;
-      box.style.boxShadow = `0 0 18px ${color}55`;
-      box.style.display = "flex";
-      clearTimeout(this.timer);
-      this.timer = setTimeout(() => { box.style.display = "none"; }, 6000);
+  const Sfx = {
+    ctx: null,
+    ensure() {
+      if (this.ctx || typeof AudioContext === "undefined") return;
+      try { this.ctx = new AudioContext(); } catch (err) { this.ctx = null; }
+    },
+    tone(freq, dur, type, vol, slide) {
+      if (!this.ctx) return;
+      const t = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = type || "square";
+      osc.frequency.setValueAtTime(freq, t);
+      if (slide) osc.frequency.exponentialRampToValueAtTime(Math.max(30, slide), t + dur);
+      gain.gain.setValueAtTime(vol || 0.05, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(t);
+      osc.stop(t + dur + 0.02);
+    },
+    play(name) {
+      this.ensure();
+      if (!this.ctx) return;
+      const self = this;
+      const bank = {
+        hit: () => self.tone(220, 0.08, "square", 0.05, 90),
+        crit: () => { self.tone(340, 0.1, "sawtooth", 0.06, 120); self.tone(520, 0.14, "square", 0.04, 160); },
+        shoot: () => self.tone(700, 0.09, "square", 0.04, 220),
+        cast: () => self.tone(160, 0.22, "sine", 0.06, 640),
+        hurt: () => self.tone(130, 0.18, "sawtooth", 0.07, 60),
+        die: () => self.tone(90, 0.3, "sawtooth", 0.06, 40),
+        level: () => [440, 554, 659, 880].forEach((f, i) => setTimeout(() => self.tone(f, 0.14, "square", 0.05), i * 90)),
+        wave: () => [330, 440].forEach((f, i) => setTimeout(() => self.tone(f, 0.12, "triangle", 0.05), i * 110)),
+        boss: () => [110, 92, 73].forEach((f, i) => setTimeout(() => self.tone(f, 0.4, "sawtooth", 0.07), i * 200)),
+        card: () => self.tone(660, 0.12, "triangle", 0.05, 990),
+        combo: () => self.tone(880, 0.16, "square", 0.05, 1320),
+      };
+      if (bank[name]) bank[name]();
     },
   };
-  State.guideListener = (triggerId, reaction) => guideBox.show(triggerId, reaction);
 
-  /* ---------------- Main Menu ---------------- */
+  /* ================= procedural 8-bit sprite forge ================= */
 
-  function buildMenu() {
-    const hasSave = State.hasSave();
-    el("menu-continue").style.display = hasSave ? "block" : "none";
-    el("menu-new").onclick = () => {
-      State.deleteSave();
-      State.characterName = "Wanderer";
-      State.stats = { Might: 10, Agility: 10, Spirit: 10, Resolve: 10 };
-      State.unspentPoints = State.STAT_POINT_BUDGET;
-      State.selectedJobNodes = [];
-      State.isHybridPath = false;
-      State.primaryWeaponId = "W_ID_Keris_WovenFate";
-      State.holsteredWeaponId = "";
-      State.resetRun();
-      openShrine();
-    };
-    el("menu-continue").onclick = () => {
-      State.load();
-      openShrine();
-    };
+  function makeCanvas(w, h) {
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    return c;
   }
 
-  /* ---------------- Shrine (character creator) ---------------- */
-
-  const shrine = { tutorialStep: 0 };
-
-  function statRow(container, stat) {
-    const row = div(container, "stat-row");
-    div(row, "stat-name", stat.toUpperCase());
-    const minus = document.createElement("button");
-    minus.className = "stat-btn"; minus.textContent = "−";
-    const value = div(row, "stat-value", String(State.stats[stat]));
-    const plus = document.createElement("button");
-    plus.className = "stat-btn"; plus.textContent = "+";
-    minus.onclick = () => { if (State.modifyStat(stat, -1)) refreshShrine(); };
-    plus.onclick = () => { if (State.modifyStat(stat, 1)) refreshShrine(); };
-    row.appendChild(minus); row.appendChild(value); row.appendChild(plus);
-    return value;
-  }
-
-  function weaponOption(row) {
-    const option = document.createElement("option");
-    option.value = row.Name;
-    option.textContent = `${row.DisplayName} (${row.CountryOrFaction})`;
-    return option;
-  }
-
-  function fillWeaponSelect(select, selectedId, includeNone) {
-    select.innerHTML = "";
-    if (includeNone) {
-      const none = document.createElement("option");
-      none.value = ""; none.textContent = "— none (Pure path) —";
-      select.appendChild(none);
+  function paintPixels(c, rows, palette, scale, ox, oy) {
+    const ctx = c.getContext("2d");
+    const s = scale || 3;
+    const dx = ox || 0;
+    const dy = oy || 0;
+    for (let y = 0; y < rows.length; y += 1) {
+      const row = rows[y];
+      for (let x = 0; x < row.length; x += 1) {
+        const col = palette[row[x]];
+        if (!col) continue;
+        ctx.fillStyle = col;
+        ctx.fillRect(dx + x * s, dy + y * s, s, s);
+      }
     }
-    for (const row of Data.tables.weapons) select.appendChild(weaponOption(row));
-    select.value = selectedId || "";
   }
 
-  function openShrine() {
-    buildShrineOnce();
-    showScreen("shrine");
-    refreshShrine();
+  const PIX = {
+    humanoid: [
+      "...HHHH....",
+      "..HHHHHH...",
+      "..HSSSSH...",
+      "..SESSES...",
+      "..SSMMSS...",
+      "...SSSS....",
+      "..BBBBBB...",
+      ".SBBBBBBS..",
+      ".SBBBBBBS..",
+      "..BBBBBB...",
+      "..LLLLLL...",
+      "..LL..LL...",
+      "..LL..LL...",
+      ".FF....FF..",
+    ],
+    hunched: [
+      "....HHHH...",
+      "...HHHHHH..",
+      "...SSSSS...",
+      "..SESSES...",
+      "..SSMMSS...",
+      "...SSSS....",
+      ".BBBBBBB...",
+      ".SBBBBBBS..",
+      "..BBBBB....",
+      "..BBBBB....",
+      "..LLLLL....",
+      "..LL.LL....",
+      ".FF...FF...",
+    ],
+    floater: [
+      "..HHHHHH...",
+      ".HHHHHHHH..",
+      ".SESSESES..",
+      ".SSMMMMSS..",
+      "..SSSSSS...",
+      "...TTTT....",
+      "..T.TT.T...",
+      "..T.TT.T...",
+      "...T..T....",
+      "....TT.....",
+    ],
+    serpent: [
+      "H...HHHH...",
+      ".HHHHHHHH..",
+      ".SESSEES...",
+      ".SSMMMSS...",
+      "..SSSSS....",
+      "..BBBBB....",
+      "...BBB.....",
+      "..BBBB.....",
+      ".B..BBB....",
+      "B....BB....",
+      ".....BB....",
+      "....BB.....",
+    ],
+    brute: [
+      "..HHHHHHH..",
+      ".HHHHHHHHH.",
+      ".HSSSSSSH..",
+      ".SESSESSS..",
+      ".SSSMMSSS..",
+      "BBBBBBBBB..",
+      "BBBBBBBBBB.",
+      "BBBBBBBBBB.",
+      "SBBB..BBBS.",
+      ".BBB..BBB..",
+      ".LLL..LLL..",
+      ".FF....FF..",
+    ],
+    wizard: [
+      "...KKKK....",
+      "..KKKKKK...",
+      ".KKKKKKKK..",
+      "..KGGGGK...",
+      "..KWKWWK...",
+      "..KMMMMK...",
+      "..KKKKKK...",
+      ".RKKKKKKR..",
+      ".RKKKKKKR..",
+      ".SKKKKKKS..",
+      "..KKKKKK...",
+      "..KKKKKK...",
+      "..KK..KK...",
+      "..KK..KK...",
+    ],
+    demon: [
+      "N..........N.....",
+      ".N..KKKKKK..N....",
+      "..NKKKKKKKKN.....",
+      "..KKKGGGGKK......",
+      "..KKWKWWKK.......",
+      "..KKMMMMKK.......",
+      "W..KKKKKK..W.....",
+      "WWKKKKKKKKWW.....",
+      "WWKKRRRRKKWW.....",
+      ".WKKKKKKKKW......",
+      "..KKKKKKKK.......",
+      "..KKKKKKKK.......",
+      "..KKK..KKK.......",
+      "..KK....KK.......",
+    ],
+  };
+
+  function hornify(rows) {
+    return rows.map((r, i) => (i < 3 ? "N" + r + "N" : r));
   }
 
-  let shrineBuilt = false;
-  function buildShrineOnce() {
-    if (shrineBuilt) return;
-    shrineBuilt = true;
+  function Forge_drawHumanoid(c, opts) {
+    const rows = opts.hunched ? PIX.hunched : PIX.humanoid;
+    const pal = Object.assign({
+      H: opts.hair || "#1b1b23", S: opts.skin || "#c99e76", E: "#14141a",
+      M: opts.mouth || "#7c4a3a", B: opts.cloth || "#274a43", L: opts.legs || "#232833",
+      F: opts.feet || "#171a22", W: opts.accent || "#e8922d",
+    }, opts.palette || {});
+    paintPixels(c, rows, pal, 3, 0, 0);
+    if (opts.horns) paintPixels(c, hornify(rows), Object.assign({}, pal, { N: opts.horns }), 3, -1, 0);
+    if (opts.hat) paintPixels(c, ["hhhhhhhhhh"], { h: opts.hat }, 3, 0, -3);
+    if (opts.wings) {
+      const wctx = c.getContext("2d");
+      wctx.fillStyle = opts.wings;
+      wctx.fillRect(0, 18, 4, 14);
+      wctx.fillRect(c.width - 4, 18, 4, 14);
+    }
+    if (opts.staff) {
+      const sctx = c.getContext("2d");
+      sctx.fillStyle = "#5a4632";
+      sctx.fillRect(c.width - 7, 2, 2, c.height - 6);
+      sctx.fillStyle = opts.accent || "#9fd8fa";
+      sctx.fillRect(c.width - 8, 0, 4, 4);
+    }
+    if (opts.blade) {
+      const bctx = c.getContext("2d");
+      bctx.fillStyle = "#c8ccd8";
+      bctx.fillRect(2, 8, 2, 14);
+      bctx.fillStyle = opts.accent || "#e8922d";
+      bctx.fillRect(1, 21, 4, 2);
+    }
+  }
 
-    el("shrine-name").value = State.characterName;
-    el("shrine-name").oninput = (e) => { State.characterName = e.target.value || "Wanderer"; };
+  const Forge = {
+    sprites: {},
+    tiles: {},
+    backdrops: {},
+    total: 8,
+    done: 0,
+    finished: false,
+    _tasks: [],
 
-    shrine.statValues = {
-      Might: statRow(el("shrine-stats"), "Might"),
-      Agility: statRow(el("shrine-stats"), "Agility"),
-      Spirit: statRow(el("shrine-stats"), "Spirit"),
-      Resolve: statRow(el("shrine-stats"), "Resolve"),
+    task(label, fn) { this._tasks.push({ label, fn }); return this; },
+
+    step() {
+      const task = this._tasks.shift();
+      if (!task) { this.finish(); return; }
+      try { task.fn(); } catch (err) { /* headless-safe */ }
+      this.done += 1;
+      const bar = el("load-bar");
+      const status = el("load-status");
+      if (bar) bar.value = Math.round((this.done / this.total) * 100);
+      if (status) status.textContent = task.label + " ...";
+    },
+
+    runAllSync() {
+      while (this._tasks.length) this.step();
+      this.finish();
+    },
+
+    finish() {
+      if (this.finished) return;
+      this.finished = true;
+      showScreen("menu");
+      buildMenu();
+    },
+
+    start() {
+      const self = this;
+      function next() {
+        if (!self._tasks.length) { self.finish(); return; }
+        self.step();
+        setTimeout(next, 50);
+      }
+      next();
+    },
+  };
+
+  function forgeSetup() {
+    Forge.task("Consulting the Data Tables", () => { DataCache.init(); });
+    Forge.task("Forging the Wanderer", () => {
+      Forge.sprites.player = makeCanvas(40, 48);
+      Forge_drawHumanoid(Forge.sprites.player, { cloth: "#274a43", accent: "#27D99B", blade: true, skin: "#c99e76", hair: "#3d2b1f" });
+    });
+    Forge.task("Summoning the Aswang Horde", () => { Forge.sprites.enemies = forgeEnemies(); });
+    Forge.task("Binding the Serpent Kings", () => { Forge.sprites.bosses = forgeBosses(); });
+    Forge.task("Laying the Temple Stones", () => { Forge.tiles = forgeTiles(); });
+    Forge.task("Painting the Horizon", () => { Forge.backdrops = forgeBackdrops(); });
+    Forge.task("Kindling the Torchlight", () => { Forge.sprites.vfx = forgeVfx(); });
+    Forge.task("Tuning the Spirit Drums", () => { Sfx.ensure(); });
+  }
+
+  function forgeEnemies() {
+    const out = {};
+    const defs = {
+      E_Aswang_Stalker: { kind: "hunched", cloth: "#4a1f24", skin: "#8f6a5a" },
+      E_Mambabarang_Hexer: { kind: "humanoid", cloth: "#1f3324", staff: true, accent: "#57e389", skin: "#9aa78a" },
+      E_Penanggalan_Hoverer: { kind: "floater", cloth: "#6a5a66", skin: "#d8cfc4" },
+      E_Leyak_Swallower: { kind: "floater", cloth: "#3a2a3f", skin: "#7a6a80" },
+      E_Krasue_Glutton: { kind: "floater", cloth: "#4f2436", skin: "#e8b4b4" },
+      E_Ma_Da_Drowner: { kind: "humanoid", cloth: "#1d3a4a", skin: "#6a9a94", hair: "#0f2430" },
+      E_Naga_Sentinel: { kind: "serpent", cloth: "#1d6a4a", skin: "#3fae7c" },
+      E_Cog_Templar_Vanguard: { kind: "humanoid", cloth: "#6a5638", skin: "#b8a67c", horns: "#c8a34a" },
+      E_Steam_Adept: { kind: "humanoid", cloth: "#5a4030", skin: "#c8a67c", staff: true, accent: "#e8922d" },
+      E_Outlaw_Preacher: { kind: "humanoid", cloth: "#14141a", skin: "#c99e76", hat: "#e8e2d2" },
+      E_Cog_Elephant_WarEngine: { kind: "brute", cloth: "#4a4a55", skin: "#7a7a88", horns: "#9a8a4a" },
+      E_White_Sun_Inquisitor: { kind: "humanoid", cloth: "#d8d2c4", skin: "#b89a7a", hat: "#e8c34a" },
     };
+    for (const [name, def] of Object.entries(defs)) {
+      const c = makeCanvas(def.kind === "brute" ? 44 : 34, def.kind === "brute" ? 42 : 44);
+      Forge_drawHumanoid(c, {
+        hunched: def.kind === "hunched",
+        cloth: def.cloth, skin: def.skin, hair: def.hair || def.cloth,
+        horns: def.horns, hat: def.hat, staff: def.staff, accent: def.accent,
+      });
+      out[name] = c;
+    }
+    return out;
+  }
 
-    const lineageBox = el("shrine-lineages");
-    for (const row of Data.rowsWhere("job_lineages", "Category", "Job1")) {
-      const button = document.createElement("button");
-      button.className = "lineage-btn";
-      button.dataset.rowName = row.Name;
-      button.textContent = row.DisplayName;
-      button.title = `${row.CountryOrFaction} — ${Data.weaponTag(row)}`;
-      button.onclick = () => {
-        const family = row.Name.split("_")[0];
-        const already = State.selectedJobNodes.includes(row.Name);
-        if (already) {
-          State.selectedJobNodes = State.selectedJobNodes.filter((n) => n !== row.Name);
-        } else {
-          State.selectedJobNodes.push(row.Name);
-        }
-        State.isHybridPath = new Set(State.selectedJobNodes.map(
-          (n) => n.split("_")[0])).size > 1;
-        void family;
-        refreshShrine();
+  function forgeBosses() {
+    const out = {};
+    out.E_Boss_Bakunawa = makeCanvas(64, 52);
+    paintPixels(out.E_Boss_Bakunawa, PIX.serpent, {
+      H: "#141a2a", S: "#22304a", E: "#e52633", M: "#0d1220",
+      B: "#1a2438", F: "#0d1220",
+    }, 4, 0, 0);
+    out.E_Boss_IronMarshal = makeCanvas(44, 44);
+    Forge_drawHumanoid(out.E_Boss_IronMarshal, { cloth: "#5a5a66", skin: "#9a9aa8", horns: "#c8a34a", accent: "#e52633" });
+    out.NPC_GUIDE_JuanBungo = makeCanvas(36, 46);
+    paintPixels(out.NPC_GUIDE_JuanBungo, PIX.wizard, {
+      K: "#15121c", G: "#b829e3", W: "#e8e2d2", M: "#5a4638",
+      R: "#2a2438",
+    }, 3, 0, 0);
+    const jctx = out.NPC_GUIDE_JuanBungo.getContext("2d");
+    jctx.fillStyle = "#e8922d";
+    jctx.fillRect(26, 2, 2, 40);
+    jctx.fillStyle = "#e8e2d2";
+    jctx.fillRect(24, 0, 6, 5);
+    out.FINAL_JUAN_BUNGO = makeCanvas(76, 64);
+    paintPixels(out.FINAL_JUAN_BUNGO, PIX.demon, {
+      N: "#3a1f4a", K: "#1a0f24", G: "#e52633", W: "#d8d2c4",
+      M: "#8a2a3a", R: "#57e389",
+    }, 4, 2, 4);
+    const dctx = out.FINAL_JUAN_BUNGO.getContext("2d");
+    dctx.fillStyle = "#b829e3";
+    dctx.fillRect(0, 40, 8, 22);
+    dctx.fillRect(68, 40, 8, 22);
+    return out;
+  }
+
+  function forgeTiles() {
+    const themes = {
+      act1: { base: "#1d2a26", speck: "#24352f", line: "#16211d", accent: "#2a4a3f" },
+      act2: { base: "#26262e", speck: "#30303a", line: "#1b1b22", accent: "#4a3f2a" },
+      act3: { base: "#1e1826", speck: "#272031", line: "#151020", accent: "#3f2a55" },
+      throne: { base: "#221522", speck: "#2c1c2c", line: "#170e17", accent: "#5a1f4a" },
+    };
+    const out = {};
+    for (const [name, t] of Object.entries(themes)) {
+      const c = makeCanvas(32, 32);
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = t.base;
+      ctx.fillRect(0, 0, 32, 32);
+      ctx.fillStyle = t.speck;
+      for (let i = 0; i < 26; i += 1) ctx.fillRect(Math.floor(Math.random() * 30), Math.floor(Math.random() * 30), 2, 2);
+      ctx.strokeStyle = t.line;
+      ctx.strokeRect(0.5, 0.5, 31, 31);
+      ctx.fillStyle = t.accent;
+      ctx.fillRect(14, 14, 3, 3);
+      out[name] = c;
+    }
+    return out;
+  }
+
+  function forgeBackdrops() {
+    const defs = {
+      act1: { sky: ["#0d1a24", "#12283a"], moon: "#9fd8fa", shape: "#0a141c", kind: "sea" },
+      act2: { sky: ["#1a1410", "#2a1c14"], moon: "#e8922d", shape: "#120d0a", kind: "factory" },
+      act3: { sky: ["#150e1e", "#241430"], moon: "#b829e3", shape: "#0e0814", kind: "ruins" },
+      throne: { sky: ["#1c0e14", "#33101c"], moon: "#e52633", shape: "#120810", kind: "throne" },
+    };
+    const out = {};
+    for (const [name, d] of Object.entries(defs)) {
+      const c = makeCanvas(W, 220);
+      const ctx = c.getContext("2d");
+      const grad = typeof ctx.createLinearGradient === "function" ? ctx.createLinearGradient(0, 0, 0, 220) : null;
+      if (grad) {
+        grad.addColorStop(0, d.sky[0]);
+        grad.addColorStop(1, d.sky[1]);
+        ctx.fillStyle = grad;
+      } else {
+        ctx.fillStyle = d.sky[0];
+      }
+      ctx.fillRect(0, 0, W, 220);
+      ctx.fillStyle = d.moon;
+      ctx.beginPath();
+      ctx.arc(W - 160, 60, 26, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = d.shape;
+      for (let i = 0; i < 14; i += 1) {
+        const x = i * 72 + rand(-10, 10);
+        const h = d.kind === "factory" ? rand(60, 150) : rand(40, 110);
+        ctx.fillRect(x, 220 - h, rand(30, 60), h);
+      }
+      if (d.kind === "sea" || d.kind === "throne") {
+        for (let i = 0; i < 8; i += 1) ctx.fillRect(i * 130 + 20, 190, 90, 8);
+      }
+      out[name] = c;
+    }
+    return out;
+  }
+
+  function forgeVfx() {
+    const out = {};
+    const draw = (name, fn) => {
+      const c = makeCanvas(48, 48);
+      fn(c.getContext("2d"));
+      out[name] = c;
+    };
+    draw("slash", (ctx) => {
+      ctx.strokeStyle = "#e8e2d2";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(10, 24, 30, -0.9, 0.9);
+      ctx.stroke();
+      ctx.strokeStyle = "#27D99B";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(10, 24, 26, -0.7, 0.7);
+      ctx.stroke();
+    });
+    draw("bolt", (ctx) => {
+      ctx.fillStyle = "#45d9fa";
+      ctx.fillRect(22, 4, 4, 40);
+      ctx.fillStyle = "#e8e2d2";
+      ctx.fillRect(14, 12, 6, 8);
+      ctx.fillRect(28, 26, 6, 8);
+    });
+    draw("splash", (ctx) => {
+      ctx.fillStyle = "#3f8fd8";
+      ctx.beginPath();
+      ctx.arc(24, 30, 14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#9fd8fa";
+      ctx.fillRect(12, 12, 4, 8);
+      ctx.fillRect(30, 8, 4, 10);
+    });
+    draw("curse", (ctx) => {
+      ctx.strokeStyle = "#b829e3";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(24, 24, 14, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = "#b829e3";
+      ctx.fillRect(21, 10, 6, 6);
+      ctx.fillRect(14, 26, 6, 6);
+      ctx.fillRect(28, 26, 6, 6);
+    });
+    draw("ember", (ctx) => {
+      ctx.fillStyle = "#e8922d";
+      ctx.beginPath();
+      ctx.arc(24, 26, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#ffd75e";
+      ctx.fillRect(20, 8, 8, 10);
+    });
+    draw("heal", (ctx) => {
+      ctx.fillStyle = "#27D99B";
+      ctx.fillRect(20, 8, 8, 32);
+      ctx.fillRect(8, 20, 32, 8);
+    });
+    return out;
+  }
+
+  /* ================= data cache ================= */
+
+  const DataCache = {
+    weapons: [],
+    enemies: [],
+    skills: [],
+    job1: [],
+    bossRows: {},
+
+    init() {
+      const embedded = (typeof window !== "undefined" && window.__TIDES_DATA__)
+        || (typeof globalThis !== "undefined" && globalThis.__TIDES_DATA__)
+        || {};
+      Data.loadEmbedded(embedded);
+      this.weapons = Data.tables.weapons || [];
+      this.enemies = (Data.tables.enemies || []).filter((r) => r.Name && r.Name.startsWith("E_"));
+      this.skills = Data.tables.job_skills || [];
+      this.job1 = (Data.tables.job_lineages || []).filter((r) => r.Category === "Job1");
+      this.bossRows = {
+        3: Data.getRow("enemies", "E_Boss_Bakunawa"),
+        6: Data.getRow("enemies", "E_Boss_Bakunawa"),
+        9: Data.getRow("enemies", "E_Boss_IronMarshal"),
+        12: Data.getRow("enemies", "E_Boss_IronMarshal"),
       };
-      lineageBox.appendChild(button);
-    }
+    },
 
-    const primary = el("shrine-primary");
-    const holstered = el("shrine-holstered");
-    fillWeaponSelect(primary, State.primaryWeaponId, false);
-    fillWeaponSelect(holstered, State.holsteredWeaponId, true);
-    primary.onchange = () => { State.primaryWeaponId = primary.value; refreshShrine(); };
-    holstered.onchange = () => { State.holsteredWeaponId = holstered.value; refreshShrine(); };
+    findEnemy(displayName) {
+      const needle = String(displayName || "").toLowerCase();
+      return this.enemies.find((r) => String(r.DisplayName || "").toLowerCase().includes(needle)
+        || String(r.Name).toLowerCase().includes(needle)) || this.enemies[0];
+    },
+  };
 
-    el("shrine-tutorial-next").onclick = () => {
-      shrine.tutorialStep = (shrine.tutorialStep + 1) % 6;
-      refreshShrine();
-    };
-
-    el("shrine-commit").onclick = commitShrine;
-  }
-
-  function refreshShrine() {
-    for (const stat of State.STAT_KEYS) {
-      shrine.statValues[stat].textContent = String(State.stats[stat]);
-    }
-    el("shrine-budget").textContent =
-      `Unspent points: ${State.unspentPoints} / ${State.STAT_POINT_BUDGET}`;
-    el("shrine-path").textContent = State.isHybridPath
-      ? "HYBRID PATH — stat cap 65, holstered weapon unlocked ([Q] swap)"
-      : "PURE PATH — stat cap 80, +20% threshold potency";
-    el("shrine-holstered").disabled = !State.isHybridPath;
-    if (!State.isHybridPath) { State.holsteredWeaponId = ""; el("shrine-holstered").value = ""; }
-
-    for (const button of document.querySelectorAll(".lineage-btn")) {
-      button.classList.toggle("selected",
-        State.selectedJobNodes.includes(button.dataset.rowName));
-    }
-
-    const primaryRow = State.primaryWeaponRow();
-    const skillTag = Data.weaponTag(Data.rowsWhere("job_lineages", "Category", "Job1")
-      .find((r) => State.selectedJobNodes.includes(r.Name)) || {});
-    const penalty = Rules.evaluateWeaponCompatibility(
-      skillTag || State.referenceSkillTag, Data.weaponTag(primaryRow));
-    el("shrine-affinity").textContent = primaryRow.Name
-      ? `Affinity: ${penalty.tier} — ${Math.round(penalty.damage_multiplier * 100)}% damage`
-      : "";
-    if (penalty.tier === "ForeignHeretical") {
-      State.broadcastGuideDialogue("WARNING_FOREIGN_WEAPON", "VioletWarning");
-    }
-
-    const step = shrine.tutorialStep;
-    const tutorialBox = el("shrine-tutorial");
-    if (step === 0) {
-      tutorialBox.textContent = "Master Juan Bungo: “Seal your oath, wanderer. Name yourself, pour your blood (stats), choose your lineage, and take up your blade.”";
-    } else {
-      const row = Data.getRow("tutorial_dialogue", `TUTORIAL_STEP_${step}`);
-      tutorialBox.textContent = row.DialogueText ? `Master Juan Bungo: “${row.DialogueText}”` : "";
-    }
-  }
-
-  function commitShrine() {
-    const eff = State.effectiveStats();
-    State.maxPlayerHp = Math.round(60 + eff.Resolve * 2);
-    State.playerHp = State.maxPlayerHp;
-    State.resetRun();
-    if (!State.isHybridPath && State.selectedJobNodes.length >= 1) {
-      State.broadcastGuideDialogue("PRAISE_PURE_LINEAGE", "Idle");
-    }
-    State.save();
-    openArena();
-  }
-
-  /* ---------------- Arena (canvas combat) ---------------- */
-
-  function openArena() {
-    Arena.open();
-  }
-
-  function elementFor(row) {
-    const text = `${row.DisplayName || ""} ${Data.weaponTag(row)}`.toLowerCase();
-    if (/lightning|thunder|aether|kidlat/.test(text)) return "Lightning";
-    if (/curse|anito|spirit|keris|kris/.test(text)) return "Curse";
-    if (/flame|scorch|burn|sulfur/.test(text)) return "Scorch";
+  function weaponElement(row) {
+    const name = String((row || {}).Name || "");
+    const tag = Data.weaponTag(row);
+    if (/Kampilan/.test(name)) return "Soaked";
+    if (/Keris|Rencong/.test(name) || /Blade\.Keris/.test(tag)) return "Cursed";
+    if (/Crossbow/.test(tag) || /Crossbow/.test(name)) return "Bleed";
+    if (/Censer|Clockwork|Hammer|Zweihander/.test(tag + name)) return "Scorched";
     return "Physical";
   }
 
-  class Enemy {
-    constructor(row, waveScale) {
-      this.row = row;
-      this.maxHp = 60 * waveScale;
-      this.hp = this.maxHp;
-      this.maxArmor = 24 * waveScale;
-      this.armor = this.maxArmor;
-      this.baseDamage = 8 * waveScale;
-      this.moveSpeed = 100 + Math.random() * 50;
-      this.isDead = false;
-      this.state = "CHASE";
-      this.windupTimer = 0;
-      this.cooldownTimer = 0;
-      this.nextHeavy = false;
-      this.predicted = Math.round(this.baseDamage);
-      this.statuses = {};
-      this.decayTimer = STATUS_DECAY_INTERVAL;
-      this.x = 430 + Math.random() * 340;
-      this.y = 60 + Math.random() * 420;
-      const occidental = ["Europe", "America"].includes(row.CountryOrFaction);
-      this.spriteKey = this.isBoss
-        ? (occidental ? "boss_knight" : "boss_anito")
-        : (occidental ? "machine" : "spirit");
-      this.burrowed = this.isBoss && this.spriteKey === "boss_anito";
-      if (this.burrowed) {
-        this.x = 620;
-        this.y = 260;
-        this.state = "BURROWED";
-        this.trapTimer = 2.2;
-        this.rangedTimer = 3.0;
-      }
-    }
+  /* ================= run state (roguelike meta) ================= */
 
-    get isBoss() { return String(this.row.Name || "").startsWith("E_Boss"); }
+  const Run = {
+    SAVE_KEY: "tides_rogue_v2",
+    stage: 1,
+    wavesCleared: 0,
+    level: 1,
+    xp: 0,
+    xpNeed: 60,
+    kills: 0,
+    skills: [],
+    buffs: { lifesteal: 0, thorns: 0, speed: 0, crit: 0, critDmg: 0, mitigation: 0, cdr: 0 },
 
-    takeDamage(amount, element) {
-      if (this.isDead || amount <= 0) return 0;
-      if (element === "Lightning" && this.statuses.Soaked) {
-        const pre = amount;
-        amount *= COMBO_BONUS;
-        delete this.statuses.Soaked;
-        Arena.onComboDetonated(this, amount - pre);
-      }
-      if (this.armor > 0) {
-        const armorDamage = Math.min(this.armor, amount * ARMOR_ABSORB_PCT);
-        this.armor = Math.max(0, this.armor - armorDamage);
-        amount = Math.max(1, amount - armorDamage * ARMOR_MITIGATION);
-      }
-      this.hp = Math.max(0, this.hp - amount);
-      if (this.hp <= 0) { this.isDead = true; Arena.onEnemyDied(this); }
-      return amount;
-    }
+    actOf(stage) { return stage <= 4 ? "act1" : stage <= 8 ? "act2" : stage <= 12 ? "act3" : "throne"; },
 
-    applyStatus(status, stacks) {
-      const result = Rules.applyStatusWithCombo(this.statuses, status, stacks);
-      if (result) Arena.onComboText(`${result.chained_status}! +${Math.round(result.bonus_damage_pct * 100)}%`);
-    }
+    reset() {
+      this.stage = 1;
+      this.wavesCleared = 0;
+      this.level = 1;
+      this.xp = 0;
+      this.xpNeed = 60;
+      this.kills = 0;
+      this.skills = DataCache.skills.length ? [DataCache.skills[0].Name] : [];
+      this.buffs = { lifesteal: 0, thorns: 0, speed: 0, crit: 0, critDmg: 0, mitigation: 0, cdr: 0 };
+    },
 
-    physics(delta) {
-      if (this.isDead) return;
-      if (this.burrowed) {
-        this.burrowedBrain(delta);
-      } else if (this.state === "WINDUP") {
-        this.windupTimer -= delta;
-        if (this.windupTimer <= 0) this.strike();
-      } else if (this.state === "COOLDOWN") {
-        this.cooldownTimer -= delta;
-        if (this.cooldownTimer <= 0) this.state = "CHASE";
-      } else if (this.state === "CHASE") {
-        const dx = Arena.player.x - this.x;
-        const dy = Arena.player.y - this.y;
-        const distance = Math.hypot(dx, dy);
-        if (distance > AGGRO_RANGE) { /* idle */ }
-        else if (distance > ATTACK_RANGE) {
-          this.x += (dx / distance) * this.moveSpeed * delta;
-          this.y += (dy / distance) * this.moveSpeed * delta;
-        } else {
-          this.beginWindup();
+    save() {
+      if (typeof localStorage === "undefined") return false;
+      try {
+        localStorage.setItem(this.SAVE_KEY, JSON.stringify({
+          stage: this.stage, wavesCleared: this.wavesCleared, level: this.level,
+          xp: this.xp, xpNeed: this.xpNeed, kills: this.kills,
+          skills: this.skills, buffs: this.buffs,
+          state: {
+            characterName: State.characterName, stats: State.stats,
+            unspentPoints: State.unspentPoints, selectedJobNodes: State.selectedJobNodes,
+            isHybridPath: State.isHybridPath, primaryWeaponId: State.primaryWeaponId,
+            holsteredWeaponId: State.holsteredWeaponId,
+            playerHp: State.playerHp, maxPlayerHp: State.maxPlayerHp,
+          },
+        }));
+        return true;
+      } catch (err) { return false; }
+    },
+
+    load() {
+      if (typeof localStorage === "undefined") return false;
+      try {
+        const raw = localStorage.getItem(this.SAVE_KEY);
+        if (!raw) return false;
+        const p = JSON.parse(raw);
+        if (!p || typeof p !== "object") return false;
+        this.stage = Number(p.stage) || 1;
+        this.wavesCleared = Number(p.wavesCleared) || 0;
+        this.level = Number(p.level) || 1;
+        this.xp = Number(p.xp) || 0;
+        this.xpNeed = Number(p.xpNeed) || 60;
+        this.kills = Number(p.kills) || 0;
+        this.skills = Array.isArray(p.skills) ? p.skills : [];
+        this.buffs = Object.assign({ lifesteal: 0, thorns: 0, speed: 0, crit: 0, critDmg: 0, mitigation: 0, cdr: 0 }, p.buffs || {});
+        if (p.state && typeof p.state === "object") {
+          State.characterName = String(p.state.characterName || State.characterName);
+          for (const k of State.STAT_KEYS) State.stats[k] = Number((p.state.stats || {})[k]) || State.BASE_STAT;
+          State.unspentPoints = Number(p.state.unspentPoints) || 0;
+          State.selectedJobNodes = Array.isArray(p.state.selectedJobNodes) ? p.state.selectedJobNodes : [];
+          State.isHybridPath = !!p.state.isHybridPath;
+          State.primaryWeaponId = String(p.state.primaryWeaponId || State.primaryWeaponId);
+          State.holsteredWeaponId = String(p.state.holsteredWeaponId || "");
+          State.playerHp = Number(p.state.playerHp) || 100;
+          State.maxPlayerHp = Number(p.state.maxPlayerHp) || 100;
         }
-      }
-      this.decayTimer -= delta;
-      if (this.decayTimer <= 0) {
-        this.decayTimer = STATUS_DECAY_INTERVAL;
-        for (const key of Object.keys(this.statuses)) {
-          this.statuses[key] -= 1;
-          if (this.statuses[key] <= 0) delete this.statuses[key];
-        }
-      }
-    }
+        return true;
+      } catch (err) { return false; }
+    },
 
-    /* The Serpent Dragon never leaves the earth: it telegraphs trap eruptions
-     * around the player and fires ranged aether bolts from its buried maw. */
-    burrowedBrain(delta) {
-      if (this.state === "WINDUP") {
-        this.windupTimer -= delta;
-        if (this.windupTimer <= 0) this.strike();
-      } else if (this.state === "COOLDOWN") {
-        this.cooldownTimer -= delta;
-        if (this.cooldownTimer <= 0) this.state = "BURROWED";
-      } else {
-        this.rangedTimer -= delta;
-        this.trapTimer -= delta;
-        if (this.rangedTimer <= 0) {
-          this.rangedTimer = BOSS_RANGED_INTERVAL + Math.random() * 1.6;
-          this.state = "WINDUP";
-          this.nextHeavy = false;
-          this.windupTimer = BOSS_RANGED_WINDUP;
-          this.predicted = Math.round(this.baseDamage * 1.2 * (0.8 + Math.random() * 0.4));
-        } else if (this.trapTimer <= 0) {
-          this.trapTimer = BOSS_TRAP_INTERVAL + Math.random() * 2.0;
-          Arena.spawnTraps(this);
-        }
-      }
-    }
+    hasSave() {
+      if (typeof localStorage === "undefined") return false;
+      try { return !!localStorage.getItem(this.SAVE_KEY); } catch (err) { return false; }
+    },
 
-    beginWindup() {
-      this.state = "WINDUP";
-      this.nextHeavy = Math.random() < HEAVY_CHANCE;
-      this.windupTimer = TELEGRAPH_WINDUP;
-      this.predicted = Math.round(this.baseDamage
-        * (this.nextHeavy ? HEAVY_DAMAGE_MULT : 1) * (0.8 + Math.random() * 0.4));
-    }
+    clearSave() {
+      if (typeof localStorage === "undefined") return;
+      try { localStorage.removeItem(this.SAVE_KEY); } catch (err) { /* ignore */ }
+    },
+  };
 
-    strike() {
-      if (this.burrowed) {
-        Arena.enemyProjectile(this, this.predicted);
-        this.state = "COOLDOWN";
-        this.cooldownTimer = BOSS_RANGED_COOLDOWN;
-        this.predicted = Math.round(this.baseDamage);
-        return;
-      }
-      Arena.player.takeDamage(this.predicted);
-      this.state = "COOLDOWN";
-      this.cooldownTimer = POST_ATTACK_COOLDOWN;
-      this.predicted = Math.round(this.baseDamage);
-    }
+  /* ================= derived player stats ================= */
 
-    statusText() {
-      return Object.keys(this.statuses).map((k) => `${k}x${this.statuses[k]}`).join(" ");
-    }
+  function eff() { return State.effectiveStats(); }
 
-    draw(ctx) {
-      if (this.isDead) return;
-      const winding = this.state === "WINDUP";
-      const meta = spriteMeta(this.spriteKey) || { frames: 6, frame_h: 64, cols: 6, rows: 1 };
-      const scale = (this.isBoss ? 180 : 90) / meta.frame_h;
-      const clock = Arena.animClock || 0;
-      const cols = meta.cols || meta.frames;
-      const rows = meta.rows || 1;
-      const idleCount = rows >= 2 ? cols : Math.max(1, meta.frames - 2);
-      const windBase = rows >= 2 ? (rows - 1) * cols : idleCount;
-      const frame = winding
-        ? windBase + (Math.floor(clock * 8) % Math.max(1, meta.frames - windBase))
-        : Math.floor(clock * 6) % idleCount;
-      const flip = !!(Arena.player && this.x > Arena.player.x);
-      if (this.burrowed) {
-        this.drawBuried(ctx, frame, scale, flip, winding, meta);
-      } else {
-        drawShadow(ctx, this.x, this.y + (this.isBoss ? 60 : 26), this.isBoss ? 34 : 18);
-        const drawn = drawFrame(ctx, this.spriteKey, frame, this.x, this.y - 6,
-          scale, flip, winding);
-        if (!drawn) {
-          const occidental = ["Europe", "America"].includes(this.row.CountryOrFaction);
-          let color = occidental ? "#738cba" : "#b829e3";
-          if (winding) color = "#e5e0f2";
-          ctx.beginPath();
-          ctx.arc(this.x, this.y, this.isBoss ? 20 : 13, 0, Math.PI * 2);
-          ctx.fillStyle = color; ctx.fill();
-          ctx.strokeStyle = "rgba(0,0,0,0.4)"; ctx.lineWidth = 1.5; ctx.stroke();
-        }
-      }
-      const width = this.isBoss ? 56 : 32;
-      const barY = this.y - (this.isBoss ? 104 : 44);
-      if (this.armor > 0) {
-        ctx.fillStyle = "#599ef2";
-        ctx.fillRect(this.x - width / 2, barY, width * (this.armor / this.maxArmor), 3);
-      }
-      if (this.hp < this.maxHp) {
-        ctx.fillStyle = "#e52633";
-        ctx.fillRect(this.x - width / 2, barY + 5, width * (this.hp / this.maxHp), 3);
-      }
-      const comboReady = !!this.statuses.Soaked;
-      ctx.fillStyle = winding ? "#ff911a" : (comboReady ? "#27d99b" : "#ece6d9");
-      ctx.font = "12px monospace";
-      ctx.fillText(`${winding ? ">> " : ""}${this.predicted}`, this.x - 30, barY - 5);
-      const status = this.statusText();
-      if (status) { ctx.fillStyle = "#45d9fa"; ctx.font = "10px monospace"; ctx.fillText(status, this.x - 30, this.y + (this.isBoss ? 66 : 30)); }
-    }
+  function derive() {
+    const e = eff();
+    const b = Run.buffs;
+    return {
+      maxHp: Math.round(80 + e.Resolve * 2.4),
+      speed: PLAYER_SPEED * (1 + Math.min(0.5, b.speed)) * (1 + e.Agility * 0.0012),
+      crit: clamp(0.05 + e.Agility * 0.0035 + b.crit, 0, 0.75),
+      critDmg: 1.6 + e.Agility * 0.004 + b.critDmg,
+      mitigation: clamp(e.Resolve * 0.0016 + b.mitigation, 0, 0.7),
+      lifesteal: b.lifesteal,
+      thorns: Math.round(b.thorns),
+      cdr: clamp(b.cdr, 0, 0.6),
+    };
+  }
 
-    /* Buried serpent: only the head/neck crest rises above the ground line,
-     * ringed by a churned dirt mound and drifting dust. */
-    drawBuried(ctx, frame, scale, flip, winding, meta) {
-      const height = meta.frame_h * scale;
-      const visible = height * 0.42;
-      drawShadow(ctx, this.x, this.y + 6, 46);
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(this.x - (meta.frame_w * scale) / 2 - 4, this.y - visible - 6,
-        meta.frame_w * scale + 8, visible + 6);
-      ctx.clip();
-      const drawn = drawFrame(ctx, this.spriteKey, frame, this.x, this.y - 6, scale, flip, winding);
-      ctx.restore();
-      if (!drawn) {
-        ctx.beginPath();
-        ctx.arc(this.x, this.y - 20, 20, 0, Math.PI * 2);
-        ctx.fillStyle = winding ? "#e5e0f2" : "#27d99b";
-        ctx.fill();
-      }
-      ctx.fillStyle = "rgba(42,36,28,0.95)";
-      ctx.beginPath();
-      ctx.ellipse(this.x, this.y + 4, 78, 20, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "rgba(58,48,36,0.9)";
-      for (let i = -2; i <= 2; i += 1) {
-        const off = i * 26;
-        const h = 6 + Math.abs(i) * 3;
-        ctx.beginPath();
-        ctx.ellipse(this.x + off, this.y + 2 - h / 2, 16, h, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      const clock = Arena.animClock || 0;
-      ctx.fillStyle = `rgba(120,104,82,${0.25 + 0.15 * Math.sin(clock * 3)})`;
-      for (let i = 0; i < 5; i += 1) {
-        const px = this.x + Math.sin(clock * 1.4 + i * 2.2) * 60;
-        const py = this.y - 6 - ((clock * 26 + i * 31) % 34);
-        ctx.fillRect(px, py, 3, 3);
-      }
+  /* ================= upgrade cards ================= */
+
+  function bumpStat(stat, delta) {
+    State.stats[stat] = clamp(State.stats[stat] + delta, 0, 80);
+  }
+
+  const CARDS = [
+    { id: "c_might", name: "Blood of the Datu", desc: "+4 Might", apply: () => bumpStat("Might", 4) },
+    { id: "c_agi", name: "Wind-Legs of Pendekar", desc: "+4 Agility", apply: () => bumpStat("Agility", 4) },
+    { id: "c_spi", name: "Anito Whisper", desc: "+4 Spirit", apply: () => bumpStat("Spirit", 4) },
+    { id: "c_res", name: "Bulul Stone Heart", desc: "+4 Resolve", apply: () => bumpStat("Resolve", 4) },
+    { id: "c_hp", name: "Bagani Vitality", desc: "+25 Max HP and heal 25", apply: () => { State.maxPlayerHp += 25; Arena.player.hp += 25; } },
+    { id: "c_heal", name: "Hilot Rites", desc: "Heal 45% of max HP", apply: () => { Arena.player.hp = Math.min(derive().maxHp, Arena.player.hp + derive().maxHp * 0.45); } },
+    { id: "c_vamp", name: "Aswang Hunger", desc: "+7% lifesteal", apply: () => { Run.buffs.lifesteal += 0.07; } },
+    { id: "c_thorn", name: "Bulul Retaliation", desc: "+10 damage to attackers", apply: () => { Run.buffs.thorns += 10; } },
+    { id: "c_speed", name: "Habagat Step", desc: "+12% move speed", apply: () => { Run.buffs.speed += 0.12; } },
+    { id: "c_crit", name: "Hawk-Eye of the Rajah", desc: "+8% crit chance", apply: () => { Run.buffs.crit += 0.08; } },
+    { id: "c_critdmg", name: "Soul-Reaver Edge", desc: "+25% crit damage", apply: () => { Run.buffs.critDmg += 0.25; } },
+    { id: "c_iron", name: "Ironclad Skin", desc: "+7% damage mitigation", apply: () => { Run.buffs.mitigation += 0.07; } },
+    { id: "c_cdr", name: "Spirit Font", desc: "-12% skill cooldowns", apply: () => { Run.buffs.cdr += 0.12; } },
+    { id: "c_sk1", name: "Scroll: Tagpas ng Kidlat", desc: "Lightning dash-strike", skillIdx: 1 },
+    { id: "c_sk2", name: "Scroll: Anito Hex Totem", desc: "Summon a curse totem", skillIdx: 4 },
+    { id: "c_sk3", name: "Scroll: Mua Ten Than", desc: "Spirit bolt rain", skillIdx: 3 },
+    { id: "c_sk4", name: "Scroll: Hanuman Leap-Knee", desc: "Leaping AOE stun", skillIdx: 2 },
+    { id: "c_sk5", name: "Scroll: Krama Whirlwind", desc: "Spinning deflection burst", skillIdx: 5 },
+  ];
+
+  function offerCards() {
+    const owned = new Set(Run.skills);
+    const skillCards = CARDS.filter((c) => c.skillIdx !== undefined
+      && DataCache.skills[c.skillIdx] && !owned.has(DataCache.skills[c.skillIdx].Name));
+    const normalCards = CARDS.filter((c) => c.skillIdx === undefined);
+    const chosen = [];
+    const bag = normalCards.slice();
+    while (chosen.length < 3 && bag.length) {
+      chosen.push(bag.splice(Math.floor(Math.random() * bag.length), 1)[0]);
     }
+    if (skillCards.length && Math.random() < 0.7) chosen[Math.floor(Math.random() * chosen.length)] = pick(skillCards);
+    const row = el("card-row");
+    row.textContent = "";
+    for (const card of chosen) {
+      const node = div(row, "card");
+      div(node, "card-name", card.name);
+      div(node, "card-desc", card.desc);
+      node.onclick = () => {
+        applyCard(card);
+        el("card-overlay").style.display = "none";
+        Arena.paused = false;
+        Sfx.play("card");
+      };
+    }
+    el("card-overlay").style.display = "flex";
+  }
+
+  function applyCard(card) {
+    if (card.skillIdx !== undefined) {
+      const row = DataCache.skills[card.skillIdx];
+      if (row && !Run.skills.includes(row.Name)) Run.skills.push(row.Name);
+    } else if (card.apply) {
+      card.apply();
+    }
+    Arena.refreshHotbar();
+  }
+
+  /* ================= skills ================= */
+
+  const SKILL_DEFS = [
+    { element: "Lightning", kind: "dash", cd: 5, tag: "Weapon.Type.SEA.Blade.Kris", vfx: "bolt", power: 1.6, desc: "Dash through foes in a lightning lunge." },
+    { element: "Lightning", kind: "dash", cd: 5, tag: "Weapon.Type.SEA.Blade.Kris", vfx: "bolt", power: 1.6, desc: "Dash through foes in a lightning lunge." },
+    { element: "Physical", kind: "leap", cd: 7, tag: "Weapon.Type.SEA.Fist.KardChuek", vfx: "ember", power: 1.8, desc: "Leaping knee that staggers everything around the landing." },
+    { element: "Bleed", kind: "rain", cd: 8, tag: "Weapon.Type.SEA.Crossbow.Repeating", vfx: "splash", power: 0.55, desc: "A rain of spirit bolts around you." },
+    { element: "Curse", kind: "totem", cd: 10, tag: "Weapon.Type.SEA.Blade.Keris", vfx: "curse", power: 0.9, desc: "A totem that curses nearby enemies." },
+    { element: "Physical", kind: "spin", cd: 6, tag: "Weapon.Type.SEA.Polearm.Spear", vfx: "slash", power: 1.3, desc: "Whirlwind strike hitting everything around you." },
+  ];
+
+  function skillDef(row) {
+    const idx = DataCache.skills.indexOf(row);
+    return SKILL_DEFS[clamp(idx, 0, SKILL_DEFS.length - 1)];
+  }
+
+  function finalBossRow() {
+    return { Name: "FINAL_JUAN_BUNGO", DisplayName: "Juan Bungo, the Antichrist" };
+  }
+
+  function stageDialogue(stage) {
+    const lines = {
+      1: "You feel it, don't you? The tide pulling toward the Throne. Keep climbing, wanderer.",
+      2: "The Ironclad believe their god is machinery. Fools. Something older wears their boilers.",
+      3: "Halfway. The spirits whisper your name now — some in gratitude, some in hunger.",
+      4: "I chose you for this run, you know. Out of every wanderer... I chose you.",
+      5: "The deeper stages twist fate itself. Do not trust the shrines from here on.",
+      6: "The Moon-Devourer was only a herald. What sleeps beneath Stage 13 has no name yet.",
+      7: "Strange. Every stage you clear, my staff grows heavier...",
+      8: "Forgive an old man's silence. I am merely... counting the waves remaining.",
+      9: "The abyssal ruins remember the first betrayal. Soon you will remember it too.",
+      10: "Two stages left. When you meet what waits — remember I taught you everything.",
+      11: "The spirits have stopped speaking to me. They are afraid of what I am about to become.",
+      12: "One more stage, wanderer. One more, and you will finally understand why I smiled.",
+    };
+    return lines[stage] || "The tide waits for no one.";
+  }
+
+  /* ================= arena ================= */
+
+  function setText(id, text) {
+    const node = el(id);
+    if (node) node.textContent = text;
+  }
+
+  function formulaPart(formula, key) {
+    const parts = String(formula || "").split(/[;.]/);
+    const seg = parts.find((p) => new RegExp(key, "i").test(p));
+    return seg || String(formula || "");
   }
 
   const Arena = {
-    player: null,
+    ctx: null,
     enemies: [],
-    waveRows: [],
-    currentRoom: {},
-    waveIndex: 0,
-
-    open() {
-      showScreen("arena");
-      if (!this.canvas) this.init();
-      this.loadRoom(0);
-      if (!this.running) { this.running = true; requestAnimationFrame((t) => this.loop(t)); }
+    projectiles: [],
+    vfx: [],
+    orbs: [],
+    numbers: [],
+    totems: [],
+    hotbarCooldowns: [],
+    hotbarButtons: [],
+    normalCd: 0,
+    heavyCd: 0,
+    dodgeCd: 0,
+    paused: false,
+    running: false,
+    stage: 1,
+    wave: 0,
+    waveActive: false,
+    betweenWaves: false,
+    waveDelay: 0,
+    waveBannerT: 0,
+    bannerText: "",
+    shake: 0,
+    aimX: W / 2,
+    aimY: H / 2,
+    keys: {},
+    bossPending: false,
+    player: {
+      x: W / 2, y: H - 90, hp: 100, maxHp: 100, facing: 1,
+      hitT: 0, iframes: 0, attackAnim: 0, statuses: {}, shield: 0, dodgeT: 0,
     },
 
-    init() {
-      this.canvas = el("arena-canvas");
-      this.ctx = this.canvas.getContext("2d");
-      this.keys = {};
-      this.mouse = { x: 700, y: 270 };
-      this.lastTime = 0;
-      this.hotbarCooldowns = new Array(9).fill(0);
-      this.comboTimer = null;
-      this.effects = [];
-      this.traps = [];
-      this.projectiles = [];
+    theme() { return Run.actOf(this.stage); },
 
-      const hotbar = el("hotbar");
-      for (let slot = 0; slot < 9; slot += 1) {
-        const button = document.createElement("button");
-        button.className = "hotbar-btn";
-        button.textContent = String(slot + 1);
-        button.onclick = () => this.useSkill(slot);
-        hotbar.appendChild(button);
-      }
+    enemyScale() { return 1 + (this.stage - 1) * 0.14 + Math.max(0, this.wave - 1) * 0.03; },
 
-      window.addEventListener("keydown", (e) => {
-        this.keys[e.key.toLowerCase()] = true;
-        if (el("arena").style.display !== "none") {
-          if (e.key.toLowerCase() === "q") this.swapWeapons();
-          if (e.key.toLowerCase() === "e") this.tryTalkNpc();
-          const num = parseInt(e.key, 10);
-          if (num >= 1 && num <= 9) this.useSkill(num - 1);
-        }
-      });
-      window.addEventListener("keyup", (e) => { this.keys[e.key.toLowerCase()] = false; });
-      this.canvas.addEventListener("mousemove", (e) => {
-        const rect = this.canvas.getBoundingClientRect();
-        this.mouse.x = (e.clientX - rect.left) * (W / rect.width);
-        this.mouse.y = (e.clientY - rect.top) * (H / rect.height);
-      });
-      this.canvas.addEventListener("mousedown", (e) => {
-        if (e.button === 0) this.playerAttack(false);
-        if (e.button === 2) this.playerAttack(true);
-      });
-      this.canvas.addEventListener("contextmenu", (e) => e.preventDefault());
-
-      el("next-room").onclick = () => { el("next-room").style.display = "none"; this.loadRoom(0); };
-      el("run-overlay").onclick = () => {
-        el("run-overlay").style.display = "none";
-        State.currentRoomDepth = 0;
-        State.save();
-        openShrine();
-      };
-    },
-
-    loadRoom(waveIndex) {
-      const rooms = Data.tables.roguelike_rooms;
-      if (State.currentRoomDepth >= rooms.length) { this.runComplete(true); return; }
-      this.currentRoom = rooms[State.currentRoomDepth];
-      State.currentRoomDepth += 1;
-      this.waveIndex = waveIndex || 0;
-
-      el("room-label").textContent =
-        `Act ${State.currentAct} — ${this.currentRoom.DisplayName}`;
-      el("wave-label").textContent = this.currentRoom.EnemyWave || "";
-
-      this.waveRows = this.parseWaves(this.currentRoom.EnemyWave || "");
-      el("next-room").style.display = "none";
-      el("run-overlay").style.display = "none";
-      this.effects = [];
-      this.traps = [];
-      this.projectiles = [];
-
-      this.player = {
-        x: 150, y: H / 2, hp: State.playerHp, maxHp: State.maxPlayerHp,
-        facing: { x: 1, y: 0 }, normalCd: 0, heavyCd: 0,
-        moving: false, attackAnim: 0, animClock: 0,
-        takeDamage: (amount) => {
-          State.playerHp = Math.max(0, State.playerHp - amount);
-          this.player.hp = State.playerHp;
-          this.refreshHud();
-          if (State.playerHp <= 0) this.runComplete(false);
-        },
-      };
-      this.enemies = [];
-      this.npc = this.waveRows.length === 0
-        ? { x: 480, y: 250, form: "guide", formT: 0, say: "", sayT: 0 }
-        : null;
-      this.refreshHud();
-      if (this.waveRows.length === 0) {
-        State.broadcastGuideDialogue("TUTORIAL_STEP_4", "EmberGlow");
-        this.roomCleared();
-      } else {
-        this.spawnWave();
-      }
+    findEnemyRow(name) {
+      const needle = String(name || "").toLowerCase();
+      return DataCache.enemies.find((r) => String(r.Name).toLowerCase() === needle
+        || String(r.DisplayName || "").toLowerCase().includes(needle)
+        || String(r.Name).toLowerCase().includes(needle)) || DataCache.enemies[0];
     },
 
     parseWaves(text) {
-      const waves = [];
-      const bossMatch = text.match(/Boss:\s*([A-Za-z ,'\-]+?)\s*\(/);
-      if (bossMatch) return [bossMatch[1].trim()];
-      const re = /(\d+)x\s+([A-Za-z][A-Za-z\- ]*?)(?=\s*\+|\s*\.|$)/g;
+      const out = [];
+      const re = /Wave\s*(\d+)\s*:\s*([^.]*)(?:\.|$)/gi;
       let match;
-      while ((match = re.exec(text)) !== null) {
-        for (let i = 0; i < parseInt(match[1], 10); i += 1) waves.push(match[2].trim());
+      while ((match = re.exec(String(text || ""))) !== null) {
+        const spawns = [];
+        for (const piece of match[2].split(/,| and /i)) {
+          const pm = piece.trim().match(/(\d+)\s*x\s*(.+)/);
+          if (pm) spawns.push({ count: Number(pm[1]), name: pm[2].trim() });
+        }
+        out.push({ wave: Number(match[1]), spawns });
       }
-      return waves;
+      return out;
     },
 
-    findEnemyRow(displayName) {
-      const needle = displayName.toLowerCase();
-      for (const row of Data.tables.enemies) {
-        const hay = String(row.DisplayName || "").toLowerCase();
-        if (hay.includes(needle) || needle.includes(hay)) return row;
-      }
-      return null;
+    wavePool() {
+      const act = this.theme();
+      if (act === "act1") return ["E_Aswang_Stalker", "E_Mambabarang_Hexer", "E_Penanggalan_Hoverer", "E_Leyak_Swallower"];
+      if (act === "act2") return ["E_Krasue_Glutton", "E_Ma_Da_Drowner", "E_Naga_Sentinel", "E_Cog_Templar_Vanguard", "E_Steam_Adept"];
+      if (act === "act3") return ["E_Outlaw_Preacher", "E_Cog_Elephant_WarEngine", "E_White_Sun_Inquisitor", "E_Naga_Sentinel", "E_Penanggalan_Hoverer"];
+      return ["E_Aswang_Stalker", "E_Cog_Templar_Vanguard", "E_Naga_Sentinel", "E_White_Sun_Inquisitor", "E_Cog_Elephant_WarEngine"];
+    },
+
+    spawnEnemy(rowRef, isBoss) {
+      const row = typeof rowRef === "string" ? this.findEnemyRow(rowRef) : rowRef;
+      if (!row || !row.Name) return null;
+      const stats = Object.assign({}, eff(), { Wave: Math.max(1, this.wave) });
+      const formula = String(row.ScalingFormula || "");
+      let hp = Rules.parseFormula(formulaPart(formula, "HP"), stats);
+      if (!hp || hp < 10) hp = isBoss ? 320 : 70;
+      let dmg = Rules.parseFormula(formulaPart(formula, "Damage"), stats);
+      if (!dmg || dmg < 1) dmg = isBoss ? 16 : 8;
+      const scale = this.enemyScale() * (isBoss ? 2.2 : 1);
+      hp = Math.max(18, Math.round(hp * scale));
+      let sprite = (Forge.sprites.bosses || {})[row.Name] || (Forge.sprites.enemies || {})[row.Name] || Forge.sprites.player;
+      const name = String(row.Name);
+      const ranged = /Hexer|Penanggalan|Adept|Inquisitor/.test(name) || !!isBoss;
+      const flying = /Penanggalan|Leyak|Krasue/.test(name);
+      const edge = Math.random() < 0.5;
+      const enemy = {
+        row, name: row.DisplayName || row.Name,
+        x: edge ? rand(50, 130) : rand(W - 130, W - 50),
+        y: rand(GROUND_TOP + 40, H - 50),
+        hp, maxHp: hp,
+        dmg: dmg * (isBoss ? 1.6 : 1),
+        speed: isBoss ? 72 : rand(62, 96),
+        ranged, flying, isBoss: !!isBoss,
+        sprite, cd: rand(0.6, 1.6), windup: 0,
+        statuses: {}, hitT: 0, phase: 1, addCd: 0,
+        xp: Math.round((isBoss ? 130 : 9) + this.wave * 2 + this.stage),
+        bob: rand(0, 6), scale: isBoss ? 1.5 : 1,
+      };
+      this.enemies.push(enemy);
+      return enemy;
     },
 
     spawnWave() {
-      const perWave = 2;
-      let spawned = 0;
-      while (spawned < perWave && this.waveRows.length > 0) {
-        const name = this.waveRows.shift();
-        const row = this.findEnemyRow(name);
-        if (!row) continue;
-        const waveScale = 1 + 0.15 * (State.currentRoomDepth - 1);
-        const enemy = new Enemy(row, this.waveIndex === 0 && row.Name.startsWith("E_Boss") ? 3 * waveScale : waveScale);
-        this.enemies.push(enemy);
-        spawned += 1;
-      }
-      if (this.enemies.length === 0 && this.waveRows.length === 0) this.roomCleared();
-    },
-
-    /* ---------------- Burrowed boss hazards ---------------- */
-
-    spawnTraps(boss) {
-      const player = this.player;
-      if (!player || boss.isDead) return;
-      for (let i = 0; i < 3; i += 1) {
-        const angle = Math.random() * Math.PI * 2;
-        const lead = 55 + Math.random() * 80;
-        this.traps.push({
-          x: Math.max(40, Math.min(W - 40, player.x + Math.cos(angle) * lead)),
-          y: Math.max(60, Math.min(H - 40, player.y + Math.sin(angle) * lead)),
-          fuse: TRAP_FUSE,
-          radius: TRAP_RADIUS,
-          damage: Math.max(3, Math.round(boss.baseDamage * 0.9)),
-        });
-      }
-      this.onComboText("The earth trembles — anito traps erupt!");
-    },
-
-    updateTraps(delta) {
-      for (const trap of this.traps) {
-        trap.fuse -= delta;
-        if (trap.fuse <= 0) {
-          trap.done = true;
-          this.spawnSkillVfx("curse", null, { x: trap.x, y: trap.y });
-          if (this.player && Math.hypot(this.player.x - trap.x, this.player.y - trap.y) <= trap.radius) {
-            this.player.takeDamage(trap.damage);
-            this.spawnDamageText(this.player.x, this.player.y - 30, trap.damage, "#b829e3");
-          }
+      this.wave += 1;
+      Run.wavesCleared = this.wave;
+      this.waveActive = true;
+      this.betweenWaves = false;
+      this.waveBannerT = 1.8;
+      this.bannerText = this.wave >= WAVES_PER_STAGE ? "BOSS WAVE" : "WAVE " + this.wave;
+      Sfx.play("wave");
+      if (this.wave >= WAVES_PER_STAGE) {
+        if (Run.stage >= STAGES) { this.spawnAntichrist(); return; }
+        const bossRow = DataCache.bossRows[Run.stage];
+        if (bossRow) {
+          this.spawnEnemy(bossRow, true);
+          guideSay("The ground trembles. Something ancient answers the iron gods' call...", "warn");
+          Sfx.play("boss");
+        } else {
+          this.spawnEnemy(pick(this.wavePool()), true);
         }
+        return;
       }
-      this.traps = this.traps.filter((t) => !t.done);
+      const count = Math.min(8, 2 + Math.floor(this.wave / 2) + Math.floor(this.stage / 3));
+      const pool = this.wavePool();
+      for (let i = 0; i < count; i += 1) this.spawnEnemy(pick(pool), false);
     },
 
-    enemyProjectile(enemy, damage) {
-      const player = this.player;
-      if (!player) return;
-      const sx = enemy.x;
-      const sy = enemy.y - 40;
-      const dx = player.x - sx;
-      const dy = (player.y - 12) - sy;
-      const d = Math.hypot(dx, dy) || 1;
-      this.projectiles.push({
-        x: sx, y: sy,
-        vx: (dx / d) * PROJECTILE_SPEED,
-        vy: (dy / d) * PROJECTILE_SPEED,
-        damage, t: 0, dur: 2.4,
-      });
-      this.spawnSkillVfx("curse", null, { x: sx, y: sy + 30 });
-    },
-
-    updateProjectiles(delta) {
-      for (const p of this.projectiles) {
-        p.t += delta;
-        p.x += p.vx * delta;
-        p.y += p.vy * delta;
-        if (this.player
-          && Math.hypot(this.player.x - p.x, (this.player.y - 12) - p.y) <= PROJECTILE_HIT_RADIUS) {
-          p.t = p.dur;
-          this.player.takeDamage(p.damage);
-          this.spawnDamageText(this.player.x, this.player.y - 30, p.damage, "#45d9fa");
-          this.spawnSkillVfx("bolt", { x: p.x - p.vx * 0.06, y: p.y - p.vy * 0.06 }, { x: p.x, y: p.y });
+    spawnAntichrist() {
+      this.bossPending = true;
+      const heraldRow = Data.getRow("enemies", "NPC_GUIDE_JuanBungo") || finalBossRow();
+      const herald = this.spawnEnemy(heraldRow, true);
+      if (herald) { herald.invulnerable = true; herald.herald = true; }
+      guideSay("So you climbed all thirteen stages to my Throne, wanderer... I confess, I grew fond of you.", "warn");
+      Sfx.play("boss");
+      setTimeout(() => {
+        const idx = this.enemies.indexOf(herald);
+        if (idx >= 0) this.enemies.splice(idx, 1);
+        const boss = this.spawnEnemy(finalBossRow(), true);
+        if (boss) {
+          boss.isFinal = true;
+          boss.ranged = true;
+          boss.maxHp = Math.max(600, Math.round(1400 * this.enemyScale()));
+          boss.hp = boss.maxHp;
+          boss.xp = 600;
         }
-      }
-      this.projectiles = this.projectiles.filter((p) => p.t < p.dur
-        && p.x > -40 && p.x < W + 40 && p.y > -40 && p.y < H + 40);
+        guideSay("BEHOLD! The mask falls. I am Juan Bungo — the Antichrist the iron gods prayed to!", "angry");
+        this.waveBannerT = 2.2;
+        this.bannerText = "THE ANTICHRIST";
+        Sfx.play("boss");
+      }, 2600);
     },
 
-    onEnemyDied(enemy) {
-      State.killsThisRun += 1;
-      const occidental = ["Europe", "America"].includes(enemy.row.CountryOrFaction);
-      this.spawnPoof(enemy.x, enemy.y, occidental ? "138,148,166" : "184,41,227");
-      this.enemies = this.enemies.filter((e) => e !== enemy);
-      if (this.enemies.length === 0) {
-        if (this.waveRows.length === 0) this.roomCleared();
-        else { this.waveIndex += 1; this.spawnWave(); }
-      }
-    },
-
-    roomCleared() {
-      State.roomsCleared += 1;
-      State.playerHp = Math.min(State.maxPlayerHp, State.playerHp + ROOM_CLEAR_BONUS_HP);
-      Rules.resetCombatDialogueCooldown();
-      State.save();
-      if (State.currentRoomDepth % 3 === 0) State.currentAct += 1;
-      const rooms = Data.tables.roguelike_rooms;
-      if (State.currentRoomDepth >= rooms.length) { this.runComplete(true); return; }
-      el("next-room").style.display = "block";
-      el("wave-label").textContent = `Room cleared! +${ROOM_CLEAR_BONUS_HP} HP restored`;
+    enterStage(stage) {
+      Run.stage = stage;
+      this.stage = stage;
+      this.wave = 0;
+      this.enemies = [];
+      this.projectiles = [];
+      this.vfx = [];
+      this.orbs = [];
+      this.numbers = [];
+      this.totems = [];
+      this.hotbarCooldowns = [];
+      this.bossPending = false;
+      this.paused = false;
+      this.running = true;
+      this.betweenWaves = true;
+      this.waveDelay = 0.9;
+      this.waveBannerT = 2;
+      this.bannerText = "STAGE " + stage;
+      this.shake = 0;
+      const d = derive();
+      this.player.maxHp = d.maxHp;
+      this.player.hp = State.playerHp > 0 ? Math.min(State.playerHp, d.maxHp) : d.maxHp;
+      this.player.x = W / 2;
+      this.player.y = H - 90;
+      this.player.iframes = 1;
+      this.player.statuses = {};
+      last = 0;
+      const canvas = el("arena-canvas");
+      if (canvas && canvas.getContext) this.ctx = canvas.getContext("2d");
+      this.refreshHotbar();
       this.refreshHud();
+      showScreen("arena");
     },
 
-    runComplete(victorious) {
-      State.save();
-      const overlay = el("run-overlay");
-      overlay.style.display = "flex";
-      overlay.textContent = victorious
-        ? `RUN COMPLETE — the archipelago sings of you, ${State.characterName}!\n${State.roomsCleared} rooms cleared, ${State.killsThisRun} heretics felled\n(click to return to the Shrine)`
-        : `YOU HAVE FALLEN, ${State.characterName}...\n${State.roomsCleared} rooms, ${State.killsThisRun} kills\n(click to return to the Shrine)`;
+    nextWaveIfCleared() {
+      if (!this.waveActive) return;
+      if (this.paused || this.bossPending) return;
+      if (this.enemies.some((e) => !e.herald)) return;
+      this.waveActive = false;
+      if (this.wave >= WAVES_PER_STAGE) this.stageClear();
+      else { this.betweenWaves = true; this.waveDelay = 1.1; }
+    },
+
+    stageClear() {
+      this.betweenWaves = false;
+      if (Run.stage >= STAGES) {
+        this.running = false;
+        Run.clearSave();
+        Sfx.play("level");
+        const overlay = el("run-overlay");
+        if (overlay) {
+          overlay.textContent = "THE THRONE IS SILENT.\n\nJuan Bungo has fallen. The tide recedes, the spirits sing your name,\nand the Ironclad League burns its last boiler in grief.\n\nYOU HAVE FINISHED THE TIDE OF IRON & SPIRIT\nLevel " + Run.level + " - " + Run.kills + " kills\n\nCLICK TO RETURN TO THE SHRINE";
+          overlay.style.display = "flex";
+        }
+        return;
+      }
+      const heal = Math.round(derive().maxHp * 0.3);
+      this.player.hp = Math.min(derive().maxHp, this.player.hp + heal);
+      State.playerHp = Math.round(this.player.hp);
+      Run.save();
+      const btn = el("next-room");
+      if (btn) btn.style.display = "block";
+      guideSay(stageDialogue(Run.stage), "calm");
+      Sfx.play("wave");
+    },
+
+    advanceStage() {
+      const btn = el("next-room");
+      if (btn) btn.style.display = "none";
+      this.enterStage(Run.stage + 1);
     },
 
     refreshHud() {
-      const bar = el("hud-hp");
-      bar.max = State.maxPlayerHp;
-      bar.value = State.playerHp;
-      el("hud-hp-text").textContent = `${Math.ceil(State.playerHp)} / ${State.maxPlayerHp}`;
-      const primary = State.primaryWeaponRow();
-      let text = `Weapon: ${primary.DisplayName || "None"}`;
-      if (State.holsteredWeaponId) {
-        text += `   |   Holstered: ${State.holsteredWeaponRow().DisplayName || "None"}`;
+      const acts = { act1: "Mausoleum Shores", act2: "Ironclad Foundries", act3: "Abyssal Ruins", throne: "The Violet Throne" };
+      setText("room-label", "STAGE " + this.stage + " \u2014 " + (acts[this.theme()] || ""));
+      setText("wave-label", "WAVE " + this.wave + "/" + WAVES_PER_STAGE + "  \u00b7  FOES: " + this.enemies.length);
+      const hpBar = el("hud-hp");
+      if (hpBar) {
+        hpBar.max = Math.max(1, Math.round(this.player.maxHp));
+        hpBar.value = Math.max(0, Math.round(this.player.hp));
       }
-      el("hud-weapon").textContent = text;
+      setText("hud-hp-text", "HP " + Math.max(0, Math.round(this.player.hp)) + " / " + Math.round(this.player.maxHp)
+        + "  \u00b7  LV " + Run.level + "  \u00b7  XP " + Run.xp + "/" + Run.xpNeed);
+      const wpn = State.primaryWeaponRow();
+      const hol = State.holsteredWeaponRow();
+      setText("hud-weapon", (wpn ? wpn.DisplayName : "Bare Fists") + " [" + weaponElement(wpn) + "]"
+        + (hol ? "   Q\u2192 " + hol.DisplayName : ""));
+      for (let i = 0; i < this.hotbarButtons.length; i += 1) {
+        const btn = this.hotbarButtons[i];
+        if (btn) btn.disabled = (this.hotbarCooldowns[i] || 0) > 0;
+      }
     },
 
-    onComboText(text) {
-      const label = el("hud-combo");
-      label.textContent = `COMBO: ${text}`;
-      clearTimeout(this.comboTimer);
-      this.comboTimer = setTimeout(() => { label.textContent = ""; }, 2000);
+    refreshHotbar() {
+      const bar = el("hotbar");
+      this.hotbarButtons = [];
+      if (!bar) return;
+      bar.textContent = "";
+      Run.skills.slice(0, 6).forEach((skillName, i) => {
+        const row = DataCache.skills.find((r) => r.Name === skillName);
+        const btn = document.createElement("button");
+        btn.className = "hotbar-btn";
+        btn.textContent = (i + 1) + "\n" + (row ? String(row.DisplayName).split(" ")[0].slice(0, 7) : "?");
+        btn.onclick = () => this.useSkill(i);
+        bar.appendChild(btn);
+        this.hotbarButtons.push(btn);
+      });
     },
 
-    onComboDetonated(enemy, bonus) {
-      if (this.player && enemy) this.spawnSkillVfx("burst", this.player, enemy);
-      if (enemy) this.spawnDamageText(enemy.x, enemy.y - 30, bonus, "#b829e3");
-      this.onComboText(`DETONATION! +${Math.round(bonus)} dmg`);
-    },
-
-    /* ---------------- VFX system ---------------- */
-
-    vfxKind(status) {
-      return { Shocked: "bolt", Soaked: "splash", Cursed: "curse", Bleed: "slash", Scorched: "embers" }[status] || "burst";
-    },
-
-    spawnDamageText(x, y, amount, color) {
-      this.effects.push({ kind: "text", x, y, text: String(Math.round(amount)), color, t: 0, dur: 0.9 });
-    },
-
-    spawnPoof(x, y, color) {
-      const particles = [];
-      for (let i = 0; i < 12; i += 1) {
-        const angle = Math.random() * Math.PI * 2;
-        const speed = 40 + Math.random() * 90;
-        particles.push({
-          x, y: y - 12,
-          vx: Math.cos(angle) * speed,
-          vy: Math.sin(angle) * speed - 60,
-          size: 2 + Math.random() * 3,
+    playerAttack(heavy) {
+      if (!this.running || this.paused) return;
+      const d = derive();
+      const wpn = State.primaryWeaponRow();
+      if (heavy ? this.heavyCd > 0 : this.normalCd > 0) return;
+      const cdBase = heavy ? HEAVY_COOLDOWN : NORMAL_COOLDOWN;
+      const cd = cdBase * Math.max(0.55, 1 - eff().Agility * 0.002);
+      if (heavy) this.heavyCd = cd; else this.normalCd = cd;
+      let dmg = Rules.weaponDamage(wpn, eff());
+      if (heavy) dmg *= 1.8;
+      const element = weaponElement(wpn);
+      const tag = Data.weaponTag(wpn);
+      const p = this.player;
+      p.facing = this.aimX < p.x ? -1 : 1;
+      p.attackAnim = 0.18;
+      const isRanged = /Crossbow|Firearm|Alchemical|Bow|Rifle|Flask|Repeating/i.test(tag);
+      if (isRanged) {
+        const ang = Math.atan2(this.aimY - p.y, this.aimX - p.x);
+        this.projectiles.push({
+          x: p.x, y: p.y - 14, vx: Math.cos(ang) * 520, vy: Math.sin(ang) * 520,
+          dmg, element, fromPlayer: true, life: 1.4,
+          color: element === "Cursed" ? "#b829e3" : element === "Soaked" ? "#3f8fd8" : element === "Bleed" ? "#c84a4a" : "#ffd75e",
         });
-      }
-      this.effects.push({ kind: "poof", particles, color, t: 0, dur: 0.6 });
-    },
-
-    spawnSkillVfx(kind, from, target) {
-      const fx = { kind: kind === "splash" || kind === "embers" ? kind : (kind === "bolt" || kind === "curse" || kind === "slash" ? kind : "burst"), t: 0, x: target.x, y: target.y };
-      if (fx.kind === "bolt") {
-        fx.dur = 0.28;
-        fx.steps = [];
-        const n = 6;
-        const sy = from.y - 14;
-        const ty = target.y - 14;
-        for (let i = 0; i <= n; i += 1) {
-          const p = i / n;
-          fx.steps.push({
-            x: from.x + (target.x - from.x) * p,
-            y: sy + (ty - sy) * p + (i > 0 && i < n ? (Math.random() - 0.5) * 36 : 0),
-          });
-        }
-        fx.impact = { x: target.x, y: ty };
-      } else if (fx.kind === "splash") {
-        fx.dur = 0.7;
-        fx.particles = [];
-        for (let i = 0; i < 12; i += 1) {
-          fx.particles.push({
-            x: target.x, y: target.y - 14,
-            vx: (Math.random() - 0.5) * 140,
-            vy: -120 - Math.random() * 90,
-            size: 2 + Math.random() * 3,
-          });
-        }
-      } else if (fx.kind === "embers") {
-        fx.dur = 0.7;
-        fx.particles = [];
-        for (let i = 0; i < 14; i += 1) {
-          fx.particles.push({
-            x: target.x + (Math.random() - 0.5) * 30,
-            y: target.y - 8 - Math.random() * 20,
-            vx: (Math.random() - 0.5) * 30,
-            vy: -40 - Math.random() * 60,
-            size: 1.5 + Math.random() * 2.5,
-          });
-        }
-      } else if (fx.kind === "curse") {
-        fx.dur = 0.7;
-      } else if (fx.kind === "slash") {
-        fx.dur = 0.3;
+        Sfx.play("shoot");
       } else {
-        fx.dur = 0.45;
-      }
-      this.effects.push(fx);
-    },
-
-    updateEffects(delta) {
-      for (const e of this.effects) {
-        e.t += delta;
-        if (e.kind === "text") {
-          e.y -= 20 * delta;
-        } else if (e.particles) {
-          for (const p of e.particles) {
-            if (e.kind === "splash") p.vy += 220 * delta;
-            else if (e.kind === "poof") p.vy += 160 * delta;
-            p.x += p.vx * delta;
-            p.y += p.vy * delta;
-          }
+        const reach = heavy ? 135 : 105;
+        const arc = heavy ? 150 : 120;
+        const ang = Math.atan2(this.aimY - p.y, this.aimX - p.x);
+        this.vfx.push({ x: p.x + Math.cos(ang) * 30, y: p.y - 10, sprite: "slash", life: 0.18, max: 0.18, rot: ang });
+        const victims = this.enemies.slice();
+        for (const e of victims) {
+          const dd = dist(p.x, p.y, e.x, e.y);
+          if (dd > reach + (e.isBoss ? 30 : 0)) continue;
+          const ea = Math.atan2(e.y - p.y, e.x - p.x);
+          let diff = Math.abs(ea - ang);
+          if (diff > Math.PI) diff = Math.PI * 2 - diff;
+          if (diff < (arc * Math.PI) / 360) this.hitEnemy(e, dmg, element);
         }
-      }
-      this.effects = this.effects.filter((e) => e.t < e.dur);
-    },
-
-    drawEffects(ctx) {
-      for (const e of this.effects) {
-        const alpha = Math.max(0, 1 - e.t / e.dur);
-        if (e.kind === "text") {
-          ctx.globalAlpha = alpha;
-          ctx.fillStyle = e.color;
-          ctx.font = "bold 14px monospace";
-          ctx.textAlign = "center";
-          ctx.fillText(e.text, e.x, e.y - 30);
-          ctx.textAlign = "left";
-          ctx.globalAlpha = 1;
-        } else if (e.kind === "melee") {
-          const base = Math.atan2(e.fy, e.fx);
-          const k = e.t / e.dur;
-          ctx.globalAlpha = alpha;
-          ctx.strokeStyle = "#27d99b";
-          ctx.lineWidth = 3;
-          ctx.beginPath();
-          ctx.arc(e.x, e.y, 34, base - 0.7 + k * 0.6, base + 0.7 + k * 0.6);
-          ctx.stroke();
-          ctx.globalAlpha = 1;
-        } else if (e.kind === "bolt") {
-          ctx.globalAlpha = alpha;
-          ctx.lineWidth = 5;
-          ctx.strokeStyle = "rgba(69,217,250,0.8)";
-          ctx.beginPath();
-          ctx.moveTo(e.steps[0].x, e.steps[0].y);
-          for (const s of e.steps) ctx.lineTo(s.x, s.y);
-          ctx.stroke();
-          ctx.lineWidth = 2;
-          ctx.strokeStyle = "#ffffff";
-          ctx.stroke();
-          ctx.fillStyle = `rgba(255,255,255,${0.7 * alpha})`;
-          ctx.beginPath();
-          ctx.arc(e.impact.x, e.impact.y, 4 + 14 * alpha, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.globalAlpha = 1;
-          drawVfxSprite(ctx, "bolt", e.impact.x, e.impact.y, e.t / e.dur);
-        } else if (e.kind === "curse") {
-          if (!drawVfxSprite(ctx, "curse", e.x, e.y, e.t / e.dur)) {
-            const p = e.t / e.dur;
-            ctx.globalAlpha = alpha;
-            ctx.strokeStyle = "#b829e3";
-            ctx.lineWidth = 3;
-            ctx.beginPath();
-            ctx.arc(e.x, e.y - 14, 8 + p * 34, 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.strokeStyle = "rgba(232,146,45,0.8)";
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.arc(e.x, e.y - 14, 4 + p * 20, 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.globalAlpha = 1;
-          }
-        } else if (e.kind === "slash") {
-          if (!drawVfxSprite(ctx, "slash", e.x, e.y, e.t / e.dur)) {
-            ctx.globalAlpha = alpha;
-            ctx.strokeStyle = "#e52633";
-            ctx.lineWidth = 3;
-            for (const sign of [-1, 1]) {
-              ctx.beginPath();
-              ctx.moveTo(e.x - 18 * sign, e.y - 26);
-              ctx.lineTo(e.x + 18 * sign, e.y - 2);
-              ctx.stroke();
-            }
-            ctx.globalAlpha = 1;
-          }
-        } else if (e.kind === "burst") {
-          const p = e.t / e.dur;
-          ctx.globalAlpha = alpha;
-          ctx.strokeStyle = "#27d99b";
-          ctx.lineWidth = 3;
-          ctx.beginPath();
-          ctx.arc(e.x, e.y - 14, 6 + p * 30, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.fillStyle = "#27d99b";
-          for (let i = 0; i < 8; i += 1) {
-            const angle = (Math.PI * 2 * i) / 8;
-            const r = 10 + p * 34;
-            ctx.fillRect(e.x + Math.cos(angle) * r - 2, e.y - 14 + Math.sin(angle) * r - 2, 4, 4);
-          }
-          ctx.globalAlpha = 1;
-        }
-        if (e.particles) {
-          ctx.globalAlpha = alpha;
-          ctx.fillStyle = e.kind === "splash" ? "#45d9fa"
-            : e.kind === "embers" ? "#ff6b3d"
-            : `rgb(${e.color})`;
-          for (const p of e.particles) {
-            ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
-          }
-          ctx.globalAlpha = 1;
-        }
-        if (e.kind === "splash" || e.kind === "embers") {
-          drawVfxSprite(ctx, e.kind, e.x, e.y, e.t / e.dur);
-        }
+        Sfx.play(heavy ? "crit" : "hit");
       }
     },
 
-    weaponPenalty() {
-      return Rules.evaluateWeaponCompatibility(
-        State.referenceSkillTag || this.currentSkillTag(), Data.weaponTag(State.primaryWeaponRow()));
-    },
-
-    currentSkillTag() {
-      const nodes = State.selectedJobNodes;
-      if (nodes.length === 0) return "";
-      const row = Data.rowsWhere("job_lineages", "Category", "Job1").find((r) => nodes.includes(r.Name));
-      return row ? Data.weaponTag(row) : "";
-    },
-
-    playerAttack(isHeavy) {
-      const player = this.player;
-      if (!player || State.playerHp <= 0) return;
-      if (isHeavy ? player.heavyCd > 0 : player.normalCd > 0) return;
-      if (isHeavy) player.heavyCd = HEAVY_COOLDOWN; else player.normalCd = NORMAL_COOLDOWN;
-      player.attackAnim = 0.22;
-
-      const weaponRow = State.primaryWeaponRow();
-      const penalty = Rules.evaluateWeaponCompatibility(
-        State.referenceSkillTag || this.currentSkillTag(), Data.weaponTag(weaponRow));
-      const stats = State.effectiveStats();
-      let damage = Rules.weaponDamage(weaponRow, stats) * penalty.damage_multiplier;
-      if (isHeavy) damage *= HEAVY_PLAYER_MULT;
-
-      const dx = this.mouse.x - player.x;
-      const dy = this.mouse.y - player.y;
-      if (Math.hypot(dx, dy) > 1) player.facing = { x: dx / Math.hypot(dx, dy), y: dy / Math.hypot(dx, dy) };
-      this.effects.push({ kind: "melee", x: player.x, y: player.y, fx: player.facing.x, fy: player.facing.y, t: 0, dur: 0.18 });
-
-      const element = elementFor(weaponRow);
-      for (const enemy of this.enemies) {
-        const ex = enemy.x - player.x;
-        const ey = enemy.y - player.y;
-        const distance = Math.hypot(ex, ey);
-        if (distance > PLAYER_ATTACK_RANGE) continue;
-        const angle = Math.acos(Math.max(-1, Math.min(1,
-          (ex * player.facing.x + ey * player.facing.y) / (distance || 1))));
-        if (angle > (PLAYER_ATTACK_ARC_DEG * Math.PI / 180) * 0.5) continue;
-        enemy.takeDamage(damage, element);
-        this.spawnDamageText(enemy.x, enemy.y - 30, damage, isHeavy ? "#e8922d" : "#27d99b");
+    hitEnemy(enemy, dmg, element) {
+      if (!enemy || enemy.invulnerable) {
+        if (enemy) this.numbers.push({ x: enemy.x, y: enemy.y - 30, txt: "IMMUNE", life: 0.6, color: "#9fd8fa" });
+        return 0;
       }
+      let final = dmg;
+      const combo = HIT_COMBOS[element];
+      if (combo && enemy.statuses[combo.status]) {
+        final *= 1 + combo.pct;
+        delete enemy.statuses[combo.status];
+        Sfx.play("combo");
+        setText("hud-combo", "COMBO! " + Math.round(final));
+        setTimeout(() => setText("hud-combo", ""), 900);
+      }
+      const d = derive();
+      const isCrit = Math.random() < d.crit;
+      if (isCrit) final *= d.critDmg;
+      final = Math.max(1, Math.round(final));
+      enemy.hp -= final;
+      enemy.hitT = 0.15;
+      if (element === "Soaked" || element === "Cursed" || element === "Bleed" || element === "Scorched" || element === "Shocked") {
+        Rules.applyStatusWithCombo(enemy.statuses, element, 1);
+      }
+      this.numbers.push({
+        x: enemy.x + rand(-8, 8), y: enemy.y - 34,
+        txt: (isCrit ? "!" : "") + final, life: 0.7,
+        color: isCrit ? "#ffd75e" : element === "Cursed" ? "#b829e3" : "#ece6d9",
+      });
+      if (d.lifesteal > 0) this.player.hp = Math.min(d.maxHp, this.player.hp + final * d.lifesteal);
+      if (enemy.hp <= 0) this.killEnemy(enemy);
+      return final;
+    },
 
-      if (penalty.backlash_chance > 0) {
-        const backlash = Rules.rollBacklash(penalty, State.maxPlayerHp);
-        if (backlash) {
-          player.takeDamage(backlash.self_damage);
-          this.onComboText(`BACKLASH! -${Math.round(backlash.self_damage)} HP`);
-        }
+    killEnemy(enemy) {
+      const idx = this.enemies.indexOf(enemy);
+      if (idx < 0) return;
+      this.enemies.splice(idx, 1);
+      Run.kills += 1;
+      Sfx.play("die");
+      this.vfx.push({ x: enemy.x, y: enemy.y - 12, sprite: "curse", life: 0.35, max: 0.35 });
+      if (Math.random() < 0.22) this.orbs.push({ x: enemy.x, y: enemy.y, life: 8 });
+      this.gainXp(enemy.xp);
+    },
+
+    gainXp(amount) {
+      Run.xp += Math.round(amount);
+      let leveled = false;
+      while (Run.xp >= Run.xpNeed) {
+        Run.xp -= Run.xpNeed;
+        Run.level += 1;
+        Run.xpNeed = Math.round(Run.xpNeed * 1.35 + 15);
+        leveled = true;
+      }
+      if (leveled) {
+        Sfx.play("level");
+        State.playerHp = Math.round(this.player.hp);
+        Run.save();
+        this.paused = true;
+        offerCards();
       }
     },
 
     useSkill(slot) {
-      if (this.hotbarCooldowns[slot] > 0 || !this.player) return;
-      const skills = Data.tables.job_skills;
-      if (!skills || skills.length === 0) return;
-      const skill = skills[slot % skills.length];
-      const penalty = Rules.evaluateWeaponCompatibility(
-        Data.weaponTag(skill), Data.weaponTag(State.primaryWeaponRow()));
-      const damage = Rules.weaponDamage(skill, State.effectiveStats()) * penalty.damage_multiplier;
-
-      let target = null;
-      let bestDistance = 260;
-      for (const enemy of this.enemies) {
-        const distance = Math.hypot(enemy.x - this.player.x, enemy.y - this.player.y);
-        if (distance < bestDistance) { bestDistance = distance; target = enemy; }
-      }
-      if (target) {
-        const status = this.statusFromSkill(skill);
-        const element = status === "Shocked" ? "Lightning" : "Physical";
-        target.takeDamage(damage, element);
-        this.spawnSkillVfx(this.vfxKind(status), this.player, target);
-        this.spawnDamageText(target.x, target.y - 30, damage, "#45d9fa");
-        if (status) target.applyStatus(status);
-        State.referenceSkillTag = Data.weaponTag(skill);
-        if (penalty.backlash_chance > 0) {
-          const backlash = Rules.rollBacklash(penalty, State.maxPlayerHp);
-          if (backlash) {
-            this.player.takeDamage(backlash.self_damage);
-            State.broadcastGuideDialogue("WARNING_BACKLASH_ARTIFACT", "VioletWarning");
+      if (!this.running || this.paused) return;
+      const skillName = Run.skills[slot];
+      if (!skillName) return;
+      if ((this.hotbarCooldowns[slot] || 0) > 0) return;
+      const row = DataCache.skills.find((r) => r.Name === skillName);
+      if (!row) return;
+      const def = skillDef(row);
+      const wpn = State.primaryWeaponRow();
+      const compat = Rules.evaluateWeaponCompatibility(def.tag, Data.weaponTag(wpn));
+      const d = derive();
+      const dmg = Rules.weaponDamage(wpn, eff()) * def.power * (compat.damage_multiplier || 1);
+      this.hotbarCooldowns[slot] = def.cd * (1 + (compat.extra_cooldown || 0)) * (1 - d.cdr);
+      Sfx.play("cast");
+      const p = this.player;
+      this.vfx.push({ x: p.x, y: p.y - 14, sprite: def.vfx, life: 0.4, max: 0.4 });
+      const ang = Math.atan2(this.aimY - p.y, this.aimX - p.x);
+      const step = (dist_, cap) => {
+        p.x = clamp(p.x + Math.cos(ang) * dist_, 30, W - 30);
+        p.y = clamp(p.y + Math.sin(ang) * dist_, GROUND_TOP + 20, H - 40);
+        if (cap) { p.x = clamp(p.x, 30, W - 30); p.y = clamp(p.y, GROUND_TOP + 20, H - 40); }
+      };
+      if (def.kind === "dash") {
+        step(190, true);
+        for (const e of this.enemies.slice()) {
+          if (dist(p.x, p.y, e.x, e.y) < 90) this.hitEnemy(e, dmg, "Lightning");
+        }
+      } else if (def.kind === "leap") {
+        step(240, true);
+        p.iframes = Math.max(p.iframes, 0.3);
+        for (const e of this.enemies.slice()) {
+          if (dist(p.x, p.y, e.x, e.y) < 130) {
+            e.cd += 1.2;
+            this.hitEnemy(e, dmg, "Physical");
+          }
+        }
+      } else if (def.kind === "rain") {
+        for (let i = 0; i < 12; i += 1) {
+          this.projectiles.push({
+            x: p.x + rand(-40, 40), y: p.y - rand(30, 140),
+            vx: rand(-90, 90), vy: rand(180, 320),
+            dmg: dmg * 0.5, element: "Bleed", fromPlayer: true, life: 1.2, color: "#c84a4a",
+          });
+        }
+      } else if (def.kind === "totem") {
+        this.totems.push({ x: p.x + Math.cos(ang) * 70, y: p.y + Math.sin(ang) * 40, life: 8, pulse: 0, dmg: dmg * 0.6 });
+      } else if (def.kind === "spin") {
+        for (const e of this.enemies.slice()) {
+          if (dist(p.x, p.y, e.x, e.y) < 140) {
+            e.x = clamp(e.x + Math.cos(ang) * 40, 20, W - 20);
+            this.hitEnemy(e, dmg, "Physical");
           }
         }
       }
-      this.hotbarCooldowns[slot] = 3.0 + penalty.extra_cooldown * 1.5;
-      Rules.advanceCombatTurn();
-    },
-
-    statusFromSkill(skill) {
-      const text = `${skill.DisplayName || ""} ${skill.ThresholdBonusEffect || ""}`.toLowerCase();
-      if (/lightning|shock/.test(text)) return "Shocked";
-      if (/curse|anito/.test(text)) return "Cursed";
-      if (/bleed/.test(text)) return "Bleed";
-      if (/soak|monsoon/.test(text)) return "Soaked";
-      if (/scorch|burn/.test(text)) return "Scorched";
-      return "";
-    },
-
-    tryTalkNpc() {
-      if (!this.npc || !this.player || this.npc.form !== "guide") return;
-      if (Math.hypot(this.player.x - this.npc.x, this.player.y - this.npc.y) > 110) return;
-      this.npc.form = "transforming";
-      this.npc.formT = 0;
-      this.spawnSkillVfx("curse", this.npc, { x: this.npc.x, y: this.npc.y });
-      this.onComboText("Juan Bungo reveals his true form...");
+      const backlash = Rules.rollBacklash(compat, d.maxHp);
+      if (backlash) {
+        guideSay("The spirit rebels against the foreign rite! BACKLASH!", "warn");
+        this.damagePlayer(backlash.self_damage, true);
+        if (backlash.corrupted) this.vfx.push({ x: p.x, y: p.y - 14, sprite: "curse", life: 0.6, max: 0.6 });
+      }
     },
 
     swapWeapons() {
-      if (!State.holsteredWeaponId) return;
-      const previous = State.primaryWeaponId;
+      if (!State.holsteredWeaponId) {
+        guideSay("No holstered blade. Only the Hybrid Path earns the [Q] quick-swap.", "warn");
+        return;
+      }
+      const a = State.primaryWeaponId;
       State.primaryWeaponId = State.holsteredWeaponId;
-      State.holsteredWeaponId = previous;
+      State.holsteredWeaponId = a;
+      Sfx.play("shoot");
       this.refreshHud();
-      const penalty = Rules.evaluateWeaponCompatibility(
-        State.referenceSkillTag || this.currentSkillTag(), Data.weaponTag(State.primaryWeaponRow()));
-      if (penalty.tier === "ForeignHeretical"
-        && Rules.shouldWarnInCombat(State.primaryWeaponId)) {
-        State.broadcastGuideDialogue("WARNING_FOREIGN_WEAPON", "VioletWarning");
+    },
+
+    dodge() {
+      if (this.dodgeCd > 0 || !this.running) return;
+      this.dodgeCd = DODGE_COOLDOWN;
+      this.player.iframes = DODGE_IFRAMES;
+      this.player.dodgeT = 0.2;
+      Sfx.play("shoot");
+    },
+
+    damagePlayer(raw, pierce) {
+      const p = this.player;
+      if (!this.running || (!pierce && p.iframes > 0)) return;
+      const d = derive();
+      let dmg = raw * (pierce ? 1 : 1 - d.mitigation);
+      if (p.shield > 0 && !pierce) {
+        const absorbed = Math.min(p.shield, dmg);
+        p.shield -= absorbed;
+        dmg -= absorbed;
+      }
+      p.hp -= dmg;
+      p.hitT = 0.2;
+      p.iframes = 0.35;
+      this.shake = Math.min(10, this.shake + 4);
+      this.numbers.push({ x: p.x, y: p.y - 40, txt: "-" + Math.round(dmg), life: 0.7, color: "#e52633" });
+      State.playerHp = Math.max(0, Math.round(p.hp));
+      Sfx.play("hurt");
+      if (p.hp <= 0) this.gameOver();
+    },
+
+    gameOver() {
+      this.running = false;
+      Run.clearSave();
+      const overlay = el("run-overlay");
+      if (overlay) {
+        overlay.textContent = "YOU HAVE FALLEN.\n\nThe tide claims another wanderer on Stage " + this.stage
+          + ", wave " + this.wave + ".\nLevel " + Run.level + " \u00b7 " + Run.kills + " kills\n\nCLICK TO RETURN TO THE SHRINE";
+        overlay.style.display = "flex";
       }
     },
 
-    loop(time) {
-      if (!this.running) return;
-      const delta = Math.min(0.05, (time - (this.lastTime || time)) / 1000);
-      this.lastTime = time;
-      this.animClock = (this.animClock || 0) + delta;
-
-      const player = this.player;
-      if (player && State.playerHp > 0 && el("next-room").style.display !== "block") {
-        let vx = 0;
-        let vy = 0;
-        if (this.keys.a || this.keys.arrowleft) vx -= 1;
-        if (this.keys.d || this.keys.arrowright) vx += 1;
-        if (this.keys.w || this.keys.arrowup) vy -= 1;
-        if (this.keys.s || this.keys.arrowdown) vy += 1;
-        const length = Math.hypot(vx, vy);
-        player.moving = length > 0;
-        if (length > 0) {
-          player.x += (vx / length) * PLAYER_SPEED * delta;
-          player.y += (vy / length) * PLAYER_SPEED * delta;
-          player.facing = { x: vx / length, y: vy / length };
-        }
-        player.x = Math.max(30, Math.min(W - 30, player.x));
-        player.y = Math.max(40, Math.min(H - 30, player.y));
-        player.normalCd = Math.max(0, player.normalCd - delta);
-        player.heavyCd = Math.max(0, player.heavyCd - delta);
-        player.attackAnim = Math.max(0, player.attackAnim - delta);
-        player.animClock += delta;
+    update(dt) {
+      const p = this.player;
+      const d = derive();
+      p.iframes -= dt;
+      p.hitT -= dt;
+      p.attackAnim -= dt;
+      p.dodgeT -= dt;
+      this.normalCd -= dt;
+      this.heavyCd -= dt;
+      this.dodgeCd -= dt;
+      this.waveBannerT -= dt;
+      this.shake = Math.max(0, this.shake - dt * 22);
+      for (let i = 0; i < this.hotbarCooldowns.length; i += 1) {
+        if (this.hotbarCooldowns[i] > 0) this.hotbarCooldowns[i] = Math.max(0, this.hotbarCooldowns[i] - dt);
       }
-
-      for (const enemy of this.enemies) enemy.physics(delta);
-      this.updateTraps(delta);
-      this.updateProjectiles(delta);
-      if (this.npc) {
-        const npc = this.npc;
-        if (npc.form === "transforming") {
-          npc.formT += delta;
-          if (npc.formT >= 1.6) {
-            npc.form = "wizard";
-            State.playerHp = Math.min(State.maxPlayerHp, State.playerHp + 15);
-            this.player.hp = State.playerHp;
-            this.refreshHud();
-            npc.say = "The spirits lend you strength. (+15 HP)";
-            npc.sayT = 3.5;
-            if (this.player) this.spawnSkillVfx("burst", this.player, { x: npc.x, y: npc.y });
+      let mx = 0;
+      let my = 0;
+      const k = this.keys;
+      if (k.KeyA || k.ArrowLeft) mx -= 1;
+      if (k.KeyD || k.ArrowRight) mx += 1;
+      if (k.KeyW || k.ArrowUp) my -= 1;
+      if (k.KeyS || k.ArrowDown) my += 1;
+      if (mx || my) {
+        const len = Math.hypot(mx, my);
+        const spd = d.speed * (p.dodgeT > 0 ? 2.4 : 1);
+        p.x = clamp(p.x + (mx / len) * spd * dt, 30, W - 30);
+        p.y = clamp(p.y + (my / len) * spd * dt, GROUND_TOP + 20, H - 40);
+        if (!mx) p.facing = 0;
+        else p.facing = mx > 0 ? 1 : -1;
+      }
+      if (p.facing === 0) p.facing = this.aimX < p.x ? -1 : 1;
+      for (let i = this.projectiles.length - 1; i >= 0; i -= 1) {
+        const pr = this.projectiles[i];
+        pr.x += pr.vx * dt;
+        pr.y += pr.vy * dt;
+        pr.life -= dt;
+        let dead = pr.life <= 0 || pr.x < 0 || pr.x > W || pr.y < 0 || pr.y > H;
+        if (!dead && pr.fromPlayer) {
+          for (const e of this.enemies.slice()) {
+            if (dist(pr.x, pr.y, e.x, e.y - 10) < 22 * e.scale + 8) {
+              this.hitEnemy(e, pr.dmg, pr.element);
+              dead = true;
+              break;
+            }
+          }
+        } else if (!dead) {
+          if (dist(pr.x, pr.y, p.x, p.y - 10) < 20) {
+            this.damagePlayer(pr.dmg);
+            dead = true;
           }
         }
-        if (npc.sayT > 0) npc.sayT -= delta;
+        if (dead) this.projectiles.splice(i, 1);
       }
-      this.updateEffects(delta);
-
-      for (let slot = 0; slot < this.hotbarCooldowns.length; slot += 1) {
-        if (this.hotbarCooldowns[slot] > 0) {
-          this.hotbarCooldowns[slot] = Math.max(0, this.hotbarCooldowns[slot] - delta);
+      for (let i = this.orbs.length - 1; i >= 0; i -= 1) {
+        const orb = this.orbs[i];
+        orb.life -= dt;
+        const dd = dist(orb.x, orb.y, p.x, p.y);
+        if (dd < 150) {
+          orb.x += ((p.x - orb.x) / dd) * 220 * dt;
+          orb.y += ((p.y - orb.y) / dd) * 220 * dt;
         }
-        const button = el("hotbar").children[slot];
-        const cd = this.hotbarCooldowns[slot];
-        button.disabled = cd > 0;
-        button.textContent = cd > 0 ? String(Math.ceil(cd)) : String(slot + 1);
+        if (dd < 24) {
+          p.hp = Math.min(d.maxHp, p.hp + 12);
+          this.numbers.push({ x: p.x, y: p.y - 44, txt: "+12", life: 0.6, color: "#27D99B" });
+          this.orbs.splice(i, 1);
+        } else if (orb.life <= 0) this.orbs.splice(i, 1);
       }
+      for (let i = this.totems.length - 1; i >= 0; i -= 1) {
+        const totem = this.totems[i];
+        totem.life -= dt;
+        totem.pulse -= dt;
+        if (totem.pulse <= 0) {
+          totem.pulse = 0.9;
+          for (const e of this.enemies.slice()) {
+            if (dist(totem.x, totem.y, e.x, e.y) < 150) this.hitEnemy(e, totem.dmg, "Curse");
+          }
+          p.hp = Math.min(d.maxHp, p.hp + 3);
+        }
+        if (totem.life <= 0) this.totems.splice(i, 1);
+      }
+      for (let i = this.vfx.length - 1; i >= 0; i -= 1) {
+        this.vfx[i].life -= dt;
+        if (this.vfx[i].life <= 0) this.vfx.splice(i, 1);
+      }
+      for (let i = this.numbers.length - 1; i >= 0; i -= 1) {
+        const n = this.numbers[i];
+        n.life -= dt;
+        n.y -= 34 * dt;
+        if (n.life <= 0) this.numbers.splice(i, 1);
+      }
+      for (const e of this.enemies.slice()) this.updateEnemy(e, dt);
+      if (this.betweenWaves && !this.paused && this.running) {
+        this.waveDelay -= dt;
+        if (this.waveDelay <= 0) this.spawnWave();
+      }
+      this.nextWaveIfCleared();
+      this.refreshHud();
+    },
 
-      this.draw();
-      requestAnimationFrame((t) => this.loop(t));
+    updateEnemy(e, dt) {
+      if (e.hitT > 0) e.hitT -= dt;
+      e.bob += dt * 3;
+      for (const key of Object.keys(e.statuses)) {
+        e.statuses[key] -= dt;
+        if (e.statuses[key] <= 0) delete e.statuses[key];
+      }
+      const p = this.player;
+      const dd = dist(e.x, e.y, p.x, p.y);
+      if (e.isFinal) {
+        const ratio = e.hp / e.maxHp;
+        e.phase = ratio > 0.6 ? 1 : ratio > 0.3 ? 2 : 3;
+        e.addCd -= dt;
+        if (e.phase >= 2 && e.addCd <= 0 && this.enemies.length < 6) {
+          e.addCd = 5;
+          this.spawnEnemy("E_Aswang_Stalker", false);
+          guideSay("The throne calls its thralls!", "angry");
+        }
+        if (e.cd > 0) {
+          e.cd -= dt;
+        } else if (e.windup > 0) {
+          e.windup -= dt;
+          if (e.windup <= 0) {
+            const base = Math.atan2(p.y - e.y, p.x - e.x);
+            const shots = 2 + e.phase;
+            for (let i = 0; i < shots; i += 1) {
+              const spread = (i - (shots - 1) / 2) * 0.22;
+              this.projectiles.push({
+                x: e.x, y: e.y - 14, vx: Math.cos(base + spread) * 300, vy: Math.sin(base + spread) * 300,
+                dmg: e.dmg, element: e.phase >= 3 ? "Scorched" : "Curse", fromPlayer: false,
+                life: 2.4, color: e.phase >= 3 ? "#e8922d" : "#b829e3",
+              });
+            }
+            e.cd = Math.max(0.8, 2.4 - e.phase * 0.4);
+          }
+        } else {
+          e.windup = 0.5;
+        }
+        if (dd > 220) {
+          e.x += ((p.x - e.x) / dd) * e.speed * dt;
+          e.y += ((p.y - e.y) / dd) * e.speed * dt * 0.5;
+        }
+        return;
+      }
+      const aggro = e.isBoss ? 9999 : 560;
+      if (dd > aggro) return;
+      if (e.windup > 0) {
+        e.windup -= dt;
+        if (e.windup <= 0) {
+          if (e.ranged && dd < 430) {
+            const ang = Math.atan2(p.y - e.y, p.x - e.x);
+            this.projectiles.push({
+              x: e.x, y: e.y - 12, vx: Math.cos(ang) * 300, vy: Math.sin(ang) * 300,
+              dmg: e.dmg, element: /Hexer|Penanggalan/.test(e.row.Name) ? "Curse" : "Physical",
+              fromPlayer: false, life: 2, color: "#b829e3",
+            });
+            e.cd = 2.2;
+          } else if (dd < 56) {
+            this.damagePlayer(e.dmg);
+            const d = derive();
+            if (d.thorns > 0) this.hitEnemy(e, d.thorns, "Physical");
+            e.cd = 1.1;
+          } else {
+            e.cd = 0.6;
+          }
+        }
+        return;
+      }
+      if (e.cd > 0) {
+        e.cd -= dt;
+        return;
+      }
+      if (e.ranged && dd < 430 && dd > 120) {
+        e.windup = 0.5;
+        return;
+      }
+      if (dd < 56) {
+        e.windup = 0.5;
+        return;
+      }
+      const step = e.speed * dt;
+      e.x += ((p.x - e.x) / dd) * step;
+      e.y += ((p.y - e.y) / dd) * step * 0.6;
+      e.x = clamp(e.x, 20, W - 20);
+      e.y = clamp(e.y, GROUND_TOP + 20, H - 40);
     },
 
     draw() {
       const ctx = this.ctx;
-      const biome = String((this.currentRoom || {}).Biome || "").toLowerCase();
-      const clockwork = biome.includes("clockwork");
-      const groundKey = clockwork ? "tile_act2" : "tile_act1";
-      const ground = Assets.images[groundKey];
-      if (ground) {
-        if (!this.patterns) this.patterns = {};
-        if (!this.patterns[groundKey]) {
-          this.patterns[groundKey] = ctx.createPattern(ground, "repeat");
-        }
-        ctx.fillStyle = this.patterns[groundKey];
-        ctx.fillRect(0, 0, W, H);
-        ctx.fillStyle = "rgba(13,15,22,0.30)";
-        ctx.fillRect(0, 0, W, H);
-        ctx.fillStyle = clockwork ? "rgba(210,60,18,0.10)" : "rgba(18,110,135,0.10)";
-        ctx.fillRect(0, 0, W, H);
-        if (!this.vignette) {
-          this.vignette = ctx.createRadialGradient(W / 2, H / 2, 220, W / 2, H / 2, 660);
-          this.vignette.addColorStop(0, "rgba(0,0,0,0)");
-          this.vignette.addColorStop(1, "rgba(0,0,0,0.40)");
-        }
-        ctx.fillStyle = this.vignette;
-        ctx.fillRect(0, 0, W, H);
-      } else {
-        ctx.fillStyle = "#171921";
-        ctx.fillRect(0, 0, W, H);
-        ctx.strokeStyle = "rgba(39,217,155,0.05)";
-        for (let x = 0; x < W; x += 48) {
-          ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
-        }
-        for (let y = 0; y < H; y += 48) {
-          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
-        }
-      }
-
-      const player = this.player;
-      if (player) {
-        drawShadow(ctx, player.x, player.y + 24, 18);
-        const clock = player.animClock || 0;
-        const pmeta = spriteMeta("player") || { frames: 12, frame_h: 64, cols: 4, rows: 3 };
-        const pf = pmeta.frames;
-        let frame;
-        if (pf >= 15) {
-          if (player.attackAnim > 0) frame = 10 + Math.floor(clock * 14) % 5;
-          else if (player.moving) frame = 5 + Math.floor(clock * 10) % 5;
-          else frame = Math.floor(clock * 6) % 5;
-        } else if (pf >= 12) {
-          if (player.attackAnim > 0) frame = 10 + (Math.floor(clock * 12) % 2);
-          else if (player.moving) frame = 4 + Math.floor(clock * 10) % 6;
-          else frame = Math.floor(clock * 6) % 4;
-        } else {
-          if (player.attackAnim > 0) frame = (pf - 4) + (Math.floor(clock * 12) % 4);
-          else if (player.moving) frame = 3 + Math.floor(clock * 8) % 4;
-          else frame = Math.floor(clock * 6) % 3;
-        }
-        const drawn = drawFrame(ctx, "player", frame, player.x, player.y - 8,
-          94 / pmeta.frame_h, player.facing.x < 0, false);
-        if (!drawn) {
-          ctx.beginPath();
-          ctx.arc(player.x, player.y, 16, 0, Math.PI * 2);
-          ctx.fillStyle = "#26d99b"; ctx.fill();
-          ctx.strokeStyle = "rgba(0,0,0,0.35)"; ctx.lineWidth = 1.5; ctx.stroke();
-          ctx.strokeStyle = "rgba(217,222,230,0.9)"; ctx.lineWidth = 3;
-          ctx.beginPath();
-          ctx.moveTo(player.x, player.y);
-          ctx.lineTo(player.x + player.facing.x * 26, player.y + player.facing.y * 26);
-          ctx.stroke();
-        }
-        if (player.hp < player.maxHp) {
-          ctx.fillStyle = "#e52633";
-          ctx.fillRect(player.x - 18, player.y - 40, 36 * (player.hp / player.maxHp), 4);
-        }
-      }
-
-      if (this.npc) {
-        const npc = this.npc;
-        const clock = this.animClock || 0;
-        drawShadow(ctx, npc.x, npc.y + 24, 18);
-        ctx.font = "11px monospace";
-        if (npc.form === "guide") {
-          const gmeta = spriteMeta("guide") || { frames: 4, frame_h: 64 };
-          const frame = Math.floor(clock * 4) % gmeta.frames;
-          drawFrame(ctx, "guide", frame, npc.x, npc.y - 8, 98 / gmeta.frame_h, false, false);
-          ctx.fillStyle = "#27d99b";
-          ctx.fillText("Master Juan Bungo", npc.x - 52, npc.y - 52);
-          if (this.player && Math.hypot(this.player.x - npc.x, this.player.y - npc.y) <= 110) {
-            ctx.fillStyle = "#e8922d";
-            ctx.fillText("[E] Speak", npc.x - 26, npc.y - 66);
+      if (!ctx || typeof ctx.clearRect !== "function") return;
+      const theme = this.theme();
+      ctx.save();
+      if (this.shake > 0) ctx.translate(rand(-this.shake, this.shake) * 0.5, rand(-this.shake, this.shake) * 0.5);
+      ctx.fillStyle = "#0b0d14";
+      ctx.fillRect(0, 0, W, H);
+      const backdrop = (Forge.backdrops || {})[theme];
+      if (backdrop) ctx.drawImage(backdrop, 0, 0, W, 220);
+      const tile = (Forge.tiles || {})[theme];
+      if (tile) {
+        const rowsN = 6;
+        const rowH = (H - GROUND_TOP) / rowsN;
+        for (let r = 0; r < rowsN; r += 1) {
+          const y = GROUND_TOP + r * rowH;
+          const ts = 58 + r * 10;
+          for (let x = -20; x < W + ts; x += ts) {
+            ctx.drawImage(tile, 0, 0, 32, 32, Math.round(x), Math.round(y), Math.round(ts), Math.round(rowH) + 1);
           }
-        } else {
-          const wmeta = spriteMeta("wizard") || { frame_h: 64 };
-          const frame = npc.form === "transforming" ? Math.min(4, Math.floor(npc.formT / 0.32)) : 4;
-          const pulse = npc.form === "wizard" ? 1 + 0.035 * Math.sin(clock * 3) : 1;
-          drawFrame(ctx, "wizard", frame, npc.x, npc.y - 8, (112 / wmeta.frame_h) * pulse, false, false);
-          ctx.fillStyle = "#b829e3";
-          ctx.fillText("Juan Bungo, the Hidden Wizard", npc.x - 84, npc.y - 58);
         }
-        if (npc.sayT > 0 && npc.say) {
-          const tw = ctx.measureText(npc.say).width;
-          ctx.fillStyle = "rgba(17,19,26,0.75)";
-          ctx.fillRect(npc.x - tw / 2 - 8, npc.y - 88, tw + 16, 20);
-          ctx.fillStyle = "#ece6d9";
-          ctx.fillText(npc.say, npc.x - tw / 2, npc.y - 74);
-        }
+      } else {
+        ctx.fillStyle = "#1d2a26";
+        ctx.fillRect(0, GROUND_TOP, W, H - GROUND_TOP);
       }
+      const drawables = this.enemies.slice();
+      drawables.push({ isPlayer: true, x: this.player.x, y: this.player.y });
+      drawables.sort((a, b) => a.y - b.y);
+      for (const d of drawables) {
+        if (d.isPlayer) this.drawPlayer(ctx);
+        else this.drawEnemy(ctx, d);
+      }
+      for (const totem of this.totems) {
+        ctx.fillStyle = "#3a2a55";
+        ctx.fillRect(totem.x - 4, totem.y - 34, 8, 34);
+        ctx.fillStyle = "#b829e3";
+        ctx.beginPath();
+        ctx.arc(totem.x, totem.y - 40, 7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      for (const pr of this.projectiles) {
+        ctx.fillStyle = pr.color;
+        ctx.fillRect(Math.round(pr.x) - 3, Math.round(pr.y) - 3, 6, 6);
+      }
+      for (const orb of this.orbs) {
+        ctx.fillStyle = "#27D99B";
+        ctx.beginPath();
+        ctx.arc(orb.x, orb.y - Math.sin(orb.life * 4) * 3, 5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      for (const v of this.vfx) {
+        const sprite = (Forge.sprites.vfx || {})[v.sprite];
+        if (!sprite) continue;
+        const t = 1 - v.life / (v.max || 0.4);
+        ctx.globalAlpha = Math.max(0, 1 - t);
+        const size = 30 + t * 40;
+        ctx.drawImage(sprite, Math.round(v.x - size / 2), Math.round(v.y - size / 2), Math.round(size), Math.round(size));
+        ctx.globalAlpha = 1;
+      }
+      ctx.font = "bold 13px 'Courier New',monospace";
+      ctx.textAlign = "center";
+      for (const n of this.numbers) {
+        ctx.globalAlpha = Math.min(1, n.life * 2);
+        ctx.fillStyle = n.color;
+        ctx.fillText(n.txt, Math.round(n.x), Math.round(n.y));
+        ctx.globalAlpha = 1;
+      }
+      if (this.waveBannerT > 0) {
+        ctx.globalAlpha = Math.min(1, this.waveBannerT);
+        ctx.fillStyle = "#e8922d";
+        ctx.font = "bold 42px 'Courier New',monospace";
+        ctx.fillText(this.bannerText, W / 2, 130);
+        ctx.globalAlpha = 1;
+      }
+      ctx.restore();
+    },
 
-      for (const trap of this.traps) {
-        const p = 1 - trap.fuse / TRAP_FUSE;
-        const pulse = 0.5 + 0.5 * Math.sin(this.animClock * 10);
-        ctx.strokeStyle = `rgba(184,41,227,${0.35 + 0.45 * p})`;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(trap.x, trap.y, trap.radius * (0.5 + 0.5 * p), 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.fillStyle = `rgba(184,41,227,${0.10 + 0.12 * pulse})`;
-        ctx.beginPath();
-        ctx.ellipse(trap.x, trap.y, trap.radius * 0.7, trap.radius * 0.3, 0, 0, Math.PI * 2);
-        ctx.fill();
+    drawPlayer(ctx) {
+      const p = this.player;
+      if (p.iframes > 0 && Math.floor(p.iframes * 20) % 2 === 0 && p.dodgeT <= 0) return;
+      const sprite = Forge.sprites.player;
+      if (!sprite) return;
+      ctx.fillStyle = "rgba(0,0,0,0.4)";
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y + 4, 14, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      const bob = Math.sin(performance.now() / 240) * 2;
+      if (p.hitT > 0 && typeof ctx.filter === "string") ctx.filter = "brightness(2.2) saturate(0.4)";
+      ctx.save();
+      if (p.facing < 0) {
+        ctx.translate(Math.round(p.x), 0);
+        ctx.scale(-1, 1);
+        ctx.drawImage(sprite, -20, Math.round(p.y - 44 + bob), 40, 48);
+      } else {
+        ctx.drawImage(sprite, Math.round(p.x - 20), Math.round(p.y - 44 + bob), 40, 48);
       }
-      for (const enemy of this.enemies) enemy.draw(ctx);
-      for (const p of this.projectiles) {
-        ctx.fillStyle = "rgba(69,217,250,0.35)";
-        ctx.beginPath();
-        ctx.arc(p.x - p.vx * 0.02, p.y - p.vy * 0.02, 9, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = "#45d9fa";
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, 5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = "rgba(255,255,255,0.9)";
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, 2, 0, Math.PI * 2);
-        ctx.fill();
+      ctx.restore();
+      if (typeof ctx.filter === "string") ctx.filter = "none";
+      if (p.attackAnim > 0) {
+        const ang = Math.atan2(this.aimY - p.y, this.aimX - p.x);
+        const sprite2 = (Forge.sprites.vfx || {}).slash;
+        if (sprite2) {
+          ctx.save();
+          ctx.translate(p.x + Math.cos(ang) * 32, p.y - 12 + Math.sin(ang) * 20);
+          ctx.rotate(ang);
+          ctx.globalAlpha = Math.min(1, p.attackAnim * 6);
+          ctx.drawImage(sprite2, -18, -18, 36, 36);
+          ctx.globalAlpha = 1;
+          ctx.restore();
+        }
       }
-      this.drawEffects(ctx);
+    },
+
+    drawEnemy(ctx, e) {
+      const lift = e.flying ? 30 + Math.sin(e.bob) * 5 : 0;
+      const x = Math.round(e.x);
+      const y = Math.round(e.y - lift);
+      ctx.fillStyle = "rgba(0,0,0,0.4)";
+      ctx.beginPath();
+      ctx.ellipse(e.x, e.y + 4, 12 * e.scale, 4 * e.scale, 0, 0, Math.PI * 2);
+      ctx.fill();
+      if (e.herald) ctx.globalAlpha = 0.85;
+      if (e.hitT > 0 && typeof ctx.filter === "string") ctx.filter = "brightness(2.5) saturate(0.3)";
+      if (e.sprite) ctx.drawImage(e.sprite, x - Math.round(e.sprite.width * e.scale / 2), y - e.sprite.height * e.scale, Math.round(e.sprite.width * e.scale), Math.round(e.sprite.height * e.scale));
+      if (typeof ctx.filter === "string") ctx.filter = "none";
+      ctx.globalAlpha = 1;
+      if (e.windup > 0) {
+        ctx.fillStyle = "#e52633";
+        ctx.font = "bold 16px 'Courier New',monospace";
+        ctx.textAlign = "center";
+        ctx.fillText("!", x, y - (e.sprite ? e.sprite.height * e.scale - 8 : 30));
+      }
+      const barW = e.isBoss ? 70 : 34;
+      const barY = y - (e.sprite ? e.sprite.height * e.scale + 10 : 40);
+      ctx.fillStyle = "#11131a";
+      ctx.fillRect(x - barW / 2, barY, barW, 4);
+      ctx.fillStyle = e.isBoss ? "#e52633" : "#c84a4a";
+      ctx.fillRect(x - barW / 2, barY, barW * Math.max(0, e.hp / e.maxHp), 4);
+      let sx = x - barW / 2;
+      for (const key of Object.keys(e.statuses)) {
+        ctx.fillStyle = key === "Soaked" ? "#3f8fd8" : key === "Cursed" ? "#b829e3" : key === "Bleed" ? "#c84a4a" : "#e8922d";
+        ctx.fillRect(sx, barY - 6, 5, 4);
+        sx += 7;
+      }
     },
   };
 
-  /* ---------------- Boot ---------------- */
+  /* ================= guide box ================= */
 
-  function boot() {
-    Data.loadEmbedded(window.__TIDES_DATA__);
-    const assets = window.__TIDES_ASSETS__ || {};
-    if (assets.menu_bg) {
-      el("menu").style.background =
-        "linear-gradient(rgba(13,15,22,0.78), rgba(13,15,22,0.92)), "
-        + `url(${assets.menu_bg}) center / cover no-repeat`;
-    }
-    if (assets.portrait_juanbungo) {
-      const portrait = el("guide-portrait");
-      portrait.textContent = "";
-      portrait.style.background = `url(${assets.portrait_juanbungo}) center / cover no-repeat`;
-    }
-    loadAssets(() => {
-      buildMenu();
-      showScreen("menu");
-    });
+  const guideBox = { timer: null };
+
+  function guideSay(text, reaction) {
+    const box = el("guide-box");
+    const tx = el("guide-text");
+    if (!box || !tx) return;
+    tx.textContent = text;
+    box.style.display = "flex";
+    box.style.borderColor = reaction === "angry" ? "#e52633" : reaction === "warn" ? "#b829e3" : "#27D99B";
+    if (guideBox.timer) clearTimeout(guideBox.timer);
+    guideBox.timer = setTimeout(() => { box.style.display = "none"; }, 6500);
   }
 
-  window.TidesGame = { boot, Arena, openShrine };
-  document.addEventListener("DOMContentLoaded", boot);
+  /* ================= menu & story ================= */
+
+  const STORY_TEXT = [
+    "The year is 1871. The colonial steam-fleets of the Ironclad League have crossed every ocean, burning shrines and harvesting spirits to fuel their boilers.",
+    "But the old gods of the archipelago did not die. They went under. Into the drowned temples, the abyssal ruins, the roots of the balete tree \u2014 waiting for a wanderer the tide would choose.",
+    "A hooded guide named Juan Bungo found you at the shore. He taught you the blades, the hexes, the way of the Pure Lineage. He told you of a prophecy: that a false messiah would rise from the union of iron and spirit \u2014 an Antichrist crowned on the Violet Throne.",
+    "Thirteen stages stand between you and that throne. Ten waves of horror guard each one. Only the tide of cards \u2014 blessings drawn at every level \u2014 can carry you that far.",
+    "But a question gnaws at the shrine elders: why does Juan Bungo never speak of Stage 13? Why does he smile when he counts the waves remaining? Climb, wanderer. The truth wears a black hood.",
+  ];
+
+  const storyState = { idx: 0, fromMenu: false };
+
+  function showStory(fromMenu) {
+    storyState.idx = 0;
+    storyState.fromMenu = !!fromMenu;
+    showScreen("story");
+    setText("story-text", STORY_TEXT[0]);
+    const btn = el("story-next");
+    if (btn) btn.textContent = "NEXT \u00bb";
+  }
+
+  function buildMenu() {
+    const newBtn = el("menu-new");
+    const contBtn = el("menu-continue");
+    const storyBtn = el("menu-story");
+    if (newBtn) {
+      newBtn.onclick = () => {
+        Run.clearSave();
+        State.characterName = "Wanderer";
+        for (const key of State.STAT_KEYS) State.stats[key] = State.BASE_STAT;
+        State.unspentPoints = State.STAT_POINT_BUDGET;
+        State.selectedJobNodes = [];
+        State.isHybridPath = false;
+        State.primaryWeaponId = "W_ID_Keris_WovenFate";
+        State.holsteredWeaponId = "";
+        State.playerHp = 100;
+        State.maxPlayerHp = 100;
+        showStory(false);
+      };
+    }
+    if (contBtn) {
+      contBtn.onclick = () => {
+        if (!Run.hasSave()) {
+          contBtn.textContent = "NO RUN FOUND \u2014 START NEW";
+          setTimeout(() => { contBtn.textContent = "CONTINUE"; }, 1600);
+          return;
+        }
+        if (Run.load() && State.load()) {
+          derive();
+          Arena.enterStage(Run.stage);
+        }
+      };
+      contBtn.disabled = false;
+    }
+    if (storyBtn) storyBtn.onclick = () => showStory(true);
+  }
+
+  /* ================= shrine ================= */
+
+  function isPurePath() {
+    const nodes = State.selectedJobNodes || [];
+    if (!nodes.length) return false;
+    const factions = new Set();
+    for (const name of nodes) {
+      const row = DataCache.job1.find((r) => r.Name === name);
+      factions.add(row ? row.CountryOrFaction : name);
+    }
+    return factions.size === 1 && nodes.length >= 3;
+  }
+
+  function tutorialText(stepName) {
+    const row = Data.getRow("tutorial_dialogue", stepName);
+    if (!row) return "";
+    const t = row.DialogueText;
+    return (t && t.CultureInvariantString) || String(t || "");
+  }
+
+  function statRow(container, stat, label) {
+    const row = div(container, "stat-row");
+    div(row, "stat-name", label);
+    const minus = document.createElement("button");
+    minus.className = "stat-btn";
+    minus.textContent = "\u2212";
+    minus.onclick = () => { if (State.modifyStat(stat, -1)) refreshShrine(); };
+    row.appendChild(minus);
+    const value = div(row, "stat-value", String(State.stats[stat]));
+    value.id = "stat-" + stat;
+    const plus = document.createElement("button");
+    plus.className = "stat-btn";
+    plus.textContent = "+";
+    plus.onclick = () => { if (State.modifyStat(stat, 1)) refreshShrine(); };
+    row.appendChild(plus);
+  }
+
+  function fillWeaponSelect(sel, selectedId, onChange) {
+    if (!sel) return;
+    sel.textContent = "";
+    for (const wpn of DataCache.weapons) {
+      const opt = document.createElement("option");
+      opt.value = wpn.Name;
+      opt.textContent = wpn.DisplayName + " (" + weaponElement(wpn) + ")";
+      sel.appendChild(opt);
+    }
+    if (selectedId) sel.value = selectedId;
+    sel.onchange = () => onChange(sel.value);
+  }
+
+  function refreshShrine() {
+    for (const key of State.STAT_KEYS) {
+      const node = el("stat-" + key);
+      if (node) node.textContent = String(State.stats[key]);
+    }
+    setText("shrine-budget", "Unspent points: " + State.unspentPoints + " / " + State.STAT_POINT_BUDGET);
+    const pure = isPurePath();
+    State.isHybridPath = !pure;
+    setText("shrine-path", pure
+      ? "PURE LINEAGE \u2014 stat cap 80, +20% threshold potency"
+      : "HYBRID PATH \u2014 stat cap 65, holstered weapon [Q] unlocked");
+    const lineageBox = el("shrine-lineages");
+    if (lineageBox && !lineageBox.dataset && lineageBox.getAttribute) { /* noop for compat */ }
+    for (const btn of (lineageBox ? Array.from(lineageBox.children) : [])) {
+      btn.className = "lineage-btn" + (State.selectedJobNodes.includes(btn.dataset.name) ? " selected" : "");
+    }
+    updateShrineSelection();
+  }
+
+  function updateShrineSelection() {
+    const row = State.primaryWeaponRow();
+    if (!row) { setText("shrine-affinity", ""); return; }
+    const compat = Rules.evaluateWeaponCompatibility(Data.weaponTag(row), Data.weaponTag(row));
+    const dmg = Math.round(Rules.weaponDamage(row, State.effectiveStats()));
+    setText("shrine-affinity", row.DisplayName + " \u2014 " + weaponElement(row)
+      + " \u2014 " + dmg + " dmg \u2014 affinity " + compat.tier + " (" + Math.round((compat.damage_multiplier || 1) * 100) + "%)");
+  }
+
+  function updateShrineTutorial() {
+    setText("shrine-tutorial", tutorialText("TUTORIAL_STEP_1") || "The spirits await your oath.");
+  }
+
+  function buildShrine() {
+    const statsBox = el("shrine-stats");
+    if (statsBox && !statsBox.dataset && !statsBox.built) {
+      statsBox.built = true;
+      statRow(statsBox, "Might", "STR");
+      statRow(statsBox, "Agility", "AGI");
+      statRow(statsBox, "Spirit", "SPI");
+      statRow(statsBox, "Resolve", "RES");
+    }
+    const lineageBox = el("shrine-lineages");
+    if (lineageBox && !lineageBox.built) {
+      lineageBox.built = true;
+      for (const job of DataCache.job1) {
+        const btn = document.createElement("button");
+        btn.className = "lineage-btn";
+        btn.textContent = (job.DisplayName || job.Name);
+        btn.dataset.name = job.Name;
+        btn.onclick = () => {
+          State.selectedJobNodes = [job.Name];
+          guideSay("A first oath, " + (job.DisplayName || job.Name) + ". Two more of the same blood make it PURE.", "calm");
+          refreshShrine();
+        };
+        lineageBox.appendChild(btn);
+      }
+    }
+    const nameInput = el("shrine-name");
+    if (nameInput) nameInput.value = State.characterName;
+    fillWeaponSelect(el("shrine-primary"), State.primaryWeaponId, (v) => { State.primaryWeaponId = v; refreshShrine(); });
+    fillWeaponSelect(el("shrine-holstered"), State.holsteredWeaponId || "", (v) => { State.holsteredWeaponId = v; refreshShrine(); });
+    updateShrineTutorial();
+    refreshShrine();
+    const nextBtn = el("shrine-tutorial-next");
+    if (nextBtn && !nextBtn.built) {
+      nextBtn.built = true;
+      let step = 1;
+      nextBtn.onclick = () => {
+        step = (step % 8) + 1;
+        setText("shrine-tutorial", tutorialText("TUTORIAL_STEP_" + step));
+      };
+    }
+    const commitBtn = el("shrine-commit");
+    if (commitBtn && !commitBtn.built) {
+      commitBtn.built = true;
+      commitBtn.onclick = commitShrine;
+    }
+  }
+
+  function commitShrine() {
+    const nameInput = el("shrine-name");
+    if (nameInput && nameInput.value) State.characterName = nameInput.value.slice(0, 20);
+    Run.reset();
+    derive();
+    State.maxPlayerHp = derive().maxHp;
+    State.playerHp = State.maxPlayerHp;
+    State.save();
+    Run.save();
+    const step5 = tutorialText("TUTORIAL_STEP_5");
+    if (step5) guideSay(step5, "calm");
+    else guideSay("The oath is sealed. The tide rises \u2014 survive ten waves, take the stage.", "calm");
+    Arena.enterStage(1);
+  }
+
+  function openShrine() {
+    showScreen("shrine");
+    buildShrine();
+  }
+
+  /* ================= input & loop ================= */
+
+  function wireInput() {
+    document.addEventListener("keydown", (ev) => {
+      Arena.keys[ev.code] = true;
+      if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(ev.code)) ev.preventDefault();
+      if (ev.code === "KeyQ") Arena.swapWeapons();
+      if (ev.code === "ShiftLeft" || ev.code === "ShiftRight") Arena.dodge();
+      if (/^Digit[1-6]$/.test(ev.code)) Arena.useSkill(Number(ev.code.slice(5)) - 1);
+    });
+    document.addEventListener("keyup", (ev) => { Arena.keys[ev.code] = false; });
+    const canvas = el("arena-canvas");
+    if (canvas) {
+      canvas.addEventListener("mousemove", (ev) => {
+        if (typeof canvas.getBoundingClientRect !== "function") return;
+        const rect = canvas.getBoundingClientRect();
+        Arena.aimX = ((ev.clientX - rect.left) / rect.width) * W;
+        Arena.aimY = ((ev.clientY - rect.top) / rect.height) * H;
+      });
+      canvas.addEventListener("mousedown", (ev) => {
+        Sfx.ensure();
+        Arena.playerAttack(ev.button === 2);
+      });
+      canvas.addEventListener("contextmenu", (ev) => ev.preventDefault());
+    }
+    const nextBtn = el("next-room");
+    if (nextBtn) nextBtn.onclick = () => Arena.advanceStage();
+    const overlay = el("run-overlay");
+    if (overlay) {
+      overlay.onclick = () => {
+        overlay.style.display = "none";
+        Run.clearSave();
+        openShrine();
+      };
+    }
+  }
+
+  let last = 0;
+
+  function loop(t) {
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(loop);
+    const dt = Math.min(0.05, (t - last) / 1000 || 0);
+    last = t;
+    if (!Arena.running) return;
+    if (!Arena.paused) Arena.update(dt);
+    Arena.draw();
+  }
+
+  /* ================= boot ================= */
+
+  function boot() {
+    showScreen("loading");
+    wireInput();
+    forgeSetup();
+    Forge.start();
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(loop);
+  }
+
+  window.TidesGame = { boot, Arena, Run, Forge, openShrine, buildMenu, derive, weaponElement };
 })();

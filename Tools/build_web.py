@@ -13,14 +13,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 ASSET_DIR = ROOT / "web" / "assets"
-ASSET_FILES = [
-    "atlas_player.png", "atlas_guide.png", "atlas_wizard.png",
-    "atlas_boss_anito.png", "atlas_boss_knight.png", "atlas_spirit.png",
-    "atlas_machine.png", "menu_bg.jpg", "portrait_juanbungo.jpg",
-    "tile_act1.png", "tile_act2.png",
-    "atlas_vfx_bolt.png", "atlas_vfx_splash.png", "atlas_vfx_curse.png",
-    "atlas_vfx_blood.png", "atlas_vfx_ember.png",
-]
+ASSET_FILES = []
 TABLE_FILES = {
     "job_lineages": "DT_JobLineages.json",
     "weapons": "DT_Weapons.json",
@@ -104,18 +97,56 @@ select, input[type=text] { background:#1c2130; color:#ECE6D9; border:1px solid #
   font-size:26px; }
 #guide-text { font-size:12px; line-height:1.5; color:#d8d2c4; font-style:italic; }
 .controls { color:#6d7482; font-size:11px; }
+#load-bar { width:340px; height:14px; margin:6px auto; }
+#load-status { color:#9aa0ad; font-size:12px; min-height:16px; text-align:center; }
+#story-text { color:#d8d2c4; font-size:14px; line-height:1.8; max-width:640px;
+  margin:0 auto; text-align:center; min-height:130px; }
+#story-next { display:block; margin:14px auto 0; padding:10px 30px;
+  background:#1c2130; color:var(--amber); border:1px solid var(--amber);
+  font-family:inherit; font-size:14px; letter-spacing:1px; cursor:pointer; }
+#story-next:hover { background:var(--amber); color:var(--obsidian); }
+#card-overlay { position:fixed; inset:0; display:none; align-items:center;
+  justify-content:center; flex-direction:column; gap:18px; z-index:50;
+  background:rgba(10,11,16,0.92); }
+#card-overlay h2 { font-size:22px; }
+#card-row { display:flex; gap:18px; }
+.card { width:200px; padding:18px 16px; background:#191d2b; border:1px solid #3a4152;
+  cursor:pointer; transition:border-color 0.15s; }
+.card:hover { border-color:var(--jade); background:#1f2536; }
+.card-name { color:var(--jade); font-size:14px; letter-spacing:1px; margin-bottom:10px; }
+.card-desc { color:#9aa0ad; font-size:12px; line-height:1.5; }
 </style>
 </head>
 <body>
 <div id="game-root">
 
+  <div id="loading" class="screen" style="display:flex; align-items:center; justify-content:center;">
+    <h1>TIDES OF IRON &amp; SPIRIT</h1>
+    <div class="subtitle">forging the 8-bit world from pure code &mdash; no image downloads</div>
+    <progress id="load-bar" max="100" value="0"></progress>
+    <div id="load-status">Waking the forge ...</div>
+  </div>
+
+  <div id="story" class="screen">
+    <h2>THE PROPHECY OF THE VIOLET THRONE</h2>
+    <div id="story-text"></div>
+    <button id="story-next">NEXT &raquo;</button>
+  </div>
+
+  <div id="card-overlay">
+    <h2>THE TIDE OFFERS A BLESSING &mdash; CHOOSE ONE</h2>
+    <div id="card-row"></div>
+  </div>
+
   <div id="menu" class="screen">
     <h1>TIDES OF IRON &amp; SPIRIT</h1>
-    <div class="subtitle">A dark-gothic 16-bit action-roguelike RPG of Southeast Asian spirits vs the Ironclad League</div>
+    <div class="subtitle">A dark-gothic 8-bit 2.5D action-roguelike RPG of Southeast Asian spirits vs the Ironclad League</div>
     <button id="menu-new" class="menu-btn">NEW RUN</button>
     <button id="menu-continue" class="menu-btn">CONTINUE</button>
+    <button id="menu-story" class="menu-btn">THE PROPHECY</button>
     <div class="hint">WASD move &middot; LMB normal attack &middot; RMB heavy attack<br>
-      Q weapon swap &middot; 1&ndash;9 skill hotbar &middot; Chain Soaked &rarr; Lightning = COMBO!</div>
+      Q weapon swap &middot; 1&ndash;6 skill hotbar &middot; Shift dodge &middot; Chain Soaked &rarr; Lightning = COMBO!<br>
+      Survive 10 waves per stage &middot; 13 stages &middot; pick a blessing card every level-up</div>
     <div class="credits">Created &amp; Directed by John Albert Datu</div>
   </div>
 
@@ -199,15 +230,11 @@ def main() -> int:
     for name in ASSET_FILES:
         path = ASSET_DIR / name
         if not path.exists():
-            print(f"warning: missing asset {path} — run Tools/build_atlas.py first")
             continue
         mime = "image/png" if name.endswith(".png") else "image/jpeg"
         encoded = base64.b64encode(path.read_bytes()).decode("ascii")
         assets[path.stem] = f"data:{mime};base64,{encoded}"
     meta = {}
-    meta_path = ASSET_DIR / "atlas_meta.json"
-    if meta_path.exists():
-        meta = json.loads(meta_path.read_text(encoding="utf-8"))
 
     html = (TEMPLATE
             .replace("__DATA__", json.dumps(data, ensure_ascii=False))
@@ -221,7 +248,7 @@ def main() -> int:
     size_kb = out.stat().st_size / 1024
     rows = sum(len(v) for v in data.values())
     print(f"Built {out.name} ({size_kb:.0f} KB, {rows} data rows, 8 tables, "
-          f"{len(assets)} art assets)")
+          f"{len(assets)} embedded art files — sprites are forged procedurally)")
     return 0
 
 
