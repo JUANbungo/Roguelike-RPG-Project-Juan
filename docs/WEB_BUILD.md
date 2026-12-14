@@ -84,6 +84,7 @@ act/depth, HP, kills, rooms cleared. NEW RUN wipes it; CONTINUE restores it.
 | LMB | Normal attack (0.45s cooldown) |
 | RMB | Heavy attack (1.3s cooldown, ×2.2 damage) |
 | Q | Swap primary/holstered weapon (Hybrid path) |
+| E | Speak to Master Juan Bungo in empty rooms — he transforms into his Hidden Wizard form and blesses you (+15 HP) |
 | 1–9 | Skill hotbar (3s base + affinity extra cooldown) |
 
 ## Notes for contributors

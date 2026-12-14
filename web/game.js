@@ -471,6 +471,7 @@
         this.keys[e.key.toLowerCase()] = true;
         if (el("arena").style.display !== "none") {
           if (e.key.toLowerCase() === "q") this.swapWeapons();
+          if (e.key.toLowerCase() === "e") this.tryTalkNpc();
           const num = parseInt(e.key, 10);
           if (num >= 1 && num <= 9) this.useSkill(num - 1);
         }
@@ -524,7 +525,9 @@
         },
       };
       this.enemies = [];
-      this.npc = this.waveRows.length === 0 ? { x: 480, y: 250 } : null;
+      this.npc = this.waveRows.length === 0
+        ? { x: 480, y: 250, form: "guide", formT: 0, say: "", sayT: 0 }
+        : null;
       this.refreshHud();
       if (this.waveRows.length === 0) {
         State.broadcastGuideDialogue("TUTORIAL_STEP_4", "EmberGlow");
@@ -909,6 +912,15 @@
       return "";
     },
 
+    tryTalkNpc() {
+      if (!this.npc || !this.player || this.npc.form !== "guide") return;
+      if (Math.hypot(this.player.x - this.npc.x, this.player.y - this.npc.y) > 110) return;
+      this.npc.form = "transforming";
+      this.npc.formT = 0;
+      this.spawnSkillVfx("curse", this.npc, { x: this.npc.x, y: this.npc.y });
+      this.onComboText("Juan Bungo reveals his true form...");
+    },
+
     swapWeapons() {
       if (!State.holsteredWeaponId) return;
       const previous = State.primaryWeaponId;
@@ -953,6 +965,22 @@
       }
 
       for (const enemy of this.enemies) enemy.physics(delta);
+      if (this.npc) {
+        const npc = this.npc;
+        if (npc.form === "transforming") {
+          npc.formT += delta;
+          if (npc.formT >= 1.6) {
+            npc.form = "wizard";
+            State.playerHp = Math.min(State.maxPlayerHp, State.playerHp + 15);
+            this.player.hp = State.playerHp;
+            this.refreshHud();
+            npc.say = "The spirits lend you strength. (+15 HP)";
+            npc.sayT = 3.5;
+            if (this.player) this.spawnSkillVfx("burst", this.player, { x: npc.x, y: npc.y });
+          }
+        }
+        if (npc.sayT > 0) npc.sayT -= delta;
+      }
       this.updateEffects(delta);
 
       for (let slot = 0; slot < this.hotbarCooldowns.length; slot += 1) {
@@ -1041,12 +1069,35 @@
       }
 
       if (this.npc) {
-        drawShadow(ctx, this.npc.x, this.npc.y + 24, 18);
-        const frame = Math.floor((this.animClock || 0) * 4) % 6;
-        drawFrame(ctx, "guide", frame, this.npc.x, this.npc.y - 8, 1.15, false, false);
-        ctx.fillStyle = "#27d99b";
+        const npc = this.npc;
+        const clock = this.animClock || 0;
+        drawShadow(ctx, npc.x, npc.y + 24, 18);
         ctx.font = "11px monospace";
-        ctx.fillText("Master Juan Bungo", this.npc.x - 52, this.npc.y - 48);
+        if (npc.form === "guide") {
+          const gmeta = spriteMeta("guide") || { frames: 4, frame_h: 64 };
+          const frame = Math.floor(clock * 4) % gmeta.frames;
+          drawFrame(ctx, "guide", frame, npc.x, npc.y - 8, 80 / gmeta.frame_h, false, false);
+          ctx.fillStyle = "#27d99b";
+          ctx.fillText("Master Juan Bungo", npc.x - 52, npc.y - 52);
+          if (this.player && Math.hypot(this.player.x - npc.x, this.player.y - npc.y) <= 110) {
+            ctx.fillStyle = "#e8922d";
+            ctx.fillText("[E] Speak", npc.x - 26, npc.y - 66);
+          }
+        } else {
+          const wmeta = spriteMeta("wizard") || { frame_h: 64 };
+          const frame = npc.form === "transforming" ? Math.min(4, Math.floor(npc.formT / 0.32)) : 4;
+          const pulse = npc.form === "wizard" ? 1 + 0.035 * Math.sin(clock * 3) : 1;
+          drawFrame(ctx, "wizard", frame, npc.x, npc.y - 8, (92 / wmeta.frame_h) * pulse, false, false);
+          ctx.fillStyle = "#b829e3";
+          ctx.fillText("Juan Bungo, the Hidden Wizard", npc.x - 84, npc.y - 58);
+        }
+        if (npc.sayT > 0 && npc.say) {
+          const tw = ctx.measureText(npc.say).width;
+          ctx.fillStyle = "rgba(17,19,26,0.75)";
+          ctx.fillRect(npc.x - tw / 2 - 8, npc.y - 88, tw + 16, 20);
+          ctx.fillStyle = "#ece6d9";
+          ctx.fillText(npc.say, npc.x - tw / 2, npc.y - 74);
+        }
       }
 
       for (const enemy of this.enemies) enemy.draw(ctx);

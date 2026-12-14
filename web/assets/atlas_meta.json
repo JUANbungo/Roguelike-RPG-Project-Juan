@@ -8,12 +8,12 @@
   "frames": 11
  },
  "guide": {
-  "file": "atlas_juanbungo.png",
-  "frame_w": 64,
-  "frame_h": 64,
+  "file": "atlas_guide.png",
+  "frame_w": 52,
+  "frame_h": 112,
   "cols": 4,
-  "rows": 2,
-  "frames": 6
+  "rows": 1,
+  "frames": 4
  },
  "spirit": {
   "file": "atlas_spirit.png",
@@ -46,5 +46,13 @@
   "cols": 4,
   "rows": 2,
   "frames": 6
+ },
+ "wizard": {
+  "file": "atlas_wizard.png",
+  "frame_w": 121,
+  "frame_h": 167,
+  "cols": 4,
+  "rows": 2,
+  "frames": 5
  }
 }
