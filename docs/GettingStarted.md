@@ -44,6 +44,13 @@ Also create `WBP_BacklashRisk` (parent `BacklashRiskWidget`: `ProgressBar_Backla
    it hides automatically on `PostLoadMapWithWorld`.
 4. In the arena, the **Combat HUD** page shows the Backlash risk meter and enemy intent panel.
 
+## 6. Action combat input
+
+Set the GameMode's PlayerController class to `TidesActionPlayerController` (or a `BP_` subclass
+with the IMC/InputActions assigned), then follow the `IMC_TidesCombat` checklist in
+`docs/UI_Blueprints.md` — it also contains the full widget trees for `WBP_CharacterCreator`
+and `WBP_ActionCombatHUD`.
+
 For custom pages, add any `PageID → Widget class` entry to `PageWidgetClasses` and call
 `ShowPage` from anywhere.
 
