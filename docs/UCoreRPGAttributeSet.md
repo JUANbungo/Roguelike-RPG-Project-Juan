@@ -33,8 +33,8 @@ All attribute initialization runs raw -> scaled once per level-up via an instant
 ```
 Attribute.Primary.STR / AGI / SPI / RES
 Path.Pure / Path.Hybrid
-Weapon.Type.SEA.Kampilan / .SEA.Kris / .SEA.Silat / .SEA.MuayBoran / .SEA.Crossbow / .SEA.Bokator
-Weapon.Type.Occidental.Clockwork / .Occidental.Steam / .Occidental.Powder
+Weapon.Type.SEA.Blade.* / .SEA.Fist.* / .SEA.Polearm.* / .SEA.Crossbow.* / .SEA.Flexible.*
+Weapon.Type.Occidental.Clockwork.* / .Occidental.Firearm.* / .Occidental.Alchemical.* / .Occidental.Greatsword.*
 Affinity.Native / Affinity.RegionalCousin / Affinity.CrossDiscipline / Affinity.ForeignHeretical
 Status.Soaked / Status.Shocked / Status.Cursed / Status.Bleed
 State.Backlash / State.CorruptedHybrid

@@ -5,8 +5,8 @@
 ULineagePlannerComponent::ULineagePlannerComponent()
 {
 	PrimaryComponentTick.bCanEverTick = false;
-	PrimaryWeaponTag = FGameplayTag::RequestGameplayTag(FName("Weapon.Type.SEA.Kris"), false);
-	HolsteredWeaponTag = FGameplayTag::RequestGameplayTag(FName("Weapon.Type.Occidental.Firearm"), false);
+	PrimaryWeaponTag = FGameplayTag::RequestGameplayTag(FName("Weapon.Type.SEA.Blade.Keris"), false);
+	HolsteredWeaponTag = FGameplayTag::RequestGameplayTag(FName("Weapon.Type.Occidental.Firearm.Revolver"), false);
 }
 
 FWeaponPenaltyModifiers ULineagePlannerComponent::EvaluateWeaponCompatibility(
