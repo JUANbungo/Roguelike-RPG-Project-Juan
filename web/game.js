@@ -778,12 +778,25 @@
       const ctx = this.ctx;
       const biome = String((this.currentRoom || {}).Biome || "").toLowerCase();
       const clockwork = biome.includes("clockwork");
-      const bg = Assets.images["menu_bg"];
-      if (bg) {
-        ctx.drawImage(bg, 0, -170, W, H);
-        ctx.fillStyle = "rgba(13,15,22,0.76)";
+      const groundKey = clockwork ? "tile_act2" : "tile_act1";
+      const ground = Assets.images[groundKey];
+      if (ground) {
+        if (!this.patterns) this.patterns = {};
+        if (!this.patterns[groundKey]) {
+          this.patterns[groundKey] = ctx.createPattern(ground, "repeat");
+        }
+        ctx.fillStyle = this.patterns[groundKey];
         ctx.fillRect(0, 0, W, H);
-        ctx.fillStyle = clockwork ? "rgba(210,60,18,0.16)" : "rgba(18,110,135,0.15)";
+        ctx.fillStyle = "rgba(13,15,22,0.62)";
+        ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = clockwork ? "rgba(210,60,18,0.12)" : "rgba(18,110,135,0.12)";
+        ctx.fillRect(0, 0, W, H);
+        if (!this.vignette) {
+          this.vignette = ctx.createRadialGradient(W / 2, H / 2, 160, W / 2, H / 2, 640);
+          this.vignette.addColorStop(0, "rgba(0,0,0,0)");
+          this.vignette.addColorStop(1, "rgba(0,0,0,0.55)");
+        }
+        ctx.fillStyle = this.vignette;
         ctx.fillRect(0, 0, W, H);
       } else {
         ctx.fillStyle = "#171921";

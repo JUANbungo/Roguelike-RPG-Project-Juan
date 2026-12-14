@@ -11,7 +11,7 @@ import json
 import pathlib
 import sys
 
-from PIL import Image
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "web" / "assets"
@@ -75,6 +75,25 @@ def build_atlas(sheets, frame_indices, cell, out_name):
     return meta
 
 
+def save_ground_tile(source, crop_xy, crop_size, out_size, out_name):
+    """Procedural seamless ground tile in the tileset's own palette: sample the
+    average color of a clean region, then add soft per-pixel value noise.
+    Seamless by construction; reads as atmospheric stone under the dark tint."""
+    sheet = Image.open(ROOT / source).convert("RGB")
+    x, y = crop_xy
+    region = sheet.crop((x, y, x + crop_size, y + crop_size))
+    average = region.resize((1, 1), Image.LANCZOS).getpixel((0, 0))
+    base = Image.new("RGB", (out_size, out_size), average)
+    noise = Image.effect_noise((out_size, out_size), 22)
+    bright = Image.merge("RGB", [noise.point(lambda v: max(0, v - 128))] * 3)
+    dark = Image.merge("RGB", [noise.point(lambda v: max(0, 128 - v))] * 3)
+    tile = ImageChops.add(ImageChops.subtract(base, dark), bright)
+    path = OUT / out_name
+    tile.save(path, optimize=True)
+    print(f"  {out_name}: {out_size}x{out_size} avg={average} -> "
+          f"{path.stat().st_size / 1024:.0f} KB")
+
+
 def save_background(source, size, quality, out_name):
     image = Image.open(ROOT / source).convert("RGB").resize(size, Image.LANCZOS)
     path = OUT / out_name
@@ -114,10 +133,10 @@ def main() -> int:
 
     save_background("Assets/Backgrounds/BG_MainMenu_StormyArchipelago.png",
                     (1280, 720), 80, "menu_bg.jpg")
-    save_background("Assets/Tilesets/TS_Act1_SEA_ArchipelagoRuins.png",
-                    (1280, 720), 74, "bg_act1.jpg")
-    save_background("Assets/Tilesets/TS_Act2_Clockwork_Fortress.png",
-                    (1280, 720), 74, "bg_act2.jpg")
+    save_ground_tile("Assets/Tilesets/TS_Act1_SEA_ArchipelagoRuins.png",
+                     (360, 60), 256, 128, "tile_act1.png")
+    save_ground_tile("Assets/Tilesets/TS_Act2_Clockwork_Fortress.png",
+                     (60, 60), 256, 128, "tile_act2.png")
 
     portrait = Image.open(ROOT / "Assets/Portraits/T_NPC_JuanBungo_16Bit.png").convert("RGB")
     portrait.thumbnail((160, 220), Image.LANCZOS)

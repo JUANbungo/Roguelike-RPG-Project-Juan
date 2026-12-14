@@ -16,7 +16,7 @@ ASSET_DIR = ROOT / "web" / "assets"
 ASSET_FILES = [
     "atlas_player.png", "atlas_juanbungo.png", "atlas_boss_anito.png",
     "atlas_boss_knight.png", "atlas_spirit.png", "atlas_machine.png",
-    "menu_bg.jpg", "portrait_juanbungo.jpg",
+    "menu_bg.jpg", "portrait_juanbungo.jpg", "tile_act1.png", "tile_act2.png",
 ]
 TABLE_FILES = {
     "job_lineages": "DT_JobLineages.json",
