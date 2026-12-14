@@ -777,21 +777,24 @@
     draw() {
       const ctx = this.ctx;
       const biome = String((this.currentRoom || {}).Biome || "").toLowerCase();
-      const bg = Assets.images[biome.includes("clockwork") ? "bg_act2" : "bg_act1"];
+      const clockwork = biome.includes("clockwork");
+      const bg = Assets.images["menu_bg"];
       if (bg) {
-        ctx.drawImage(bg, 0, 0, W, H);
-        ctx.fillStyle = "rgba(13,15,22,0.72)";
+        ctx.drawImage(bg, 0, -170, W, H);
+        ctx.fillStyle = "rgba(13,15,22,0.76)";
+        ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = clockwork ? "rgba(210,60,18,0.16)" : "rgba(18,110,135,0.15)";
         ctx.fillRect(0, 0, W, H);
       } else {
         ctx.fillStyle = "#171921";
         ctx.fillRect(0, 0, W, H);
-      }
-      ctx.strokeStyle = "rgba(39,217,155,0.05)";
-      for (let x = 0; x < W; x += 48) {
-        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
-      }
-      for (let y = 0; y < H; y += 48) {
-        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+        ctx.strokeStyle = "rgba(39,217,155,0.05)";
+        for (let x = 0; x < W; x += 48) {
+          ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+        }
+        for (let y = 0; y < H; y += 48) {
+          ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+        }
       }
 
       const player = this.player;

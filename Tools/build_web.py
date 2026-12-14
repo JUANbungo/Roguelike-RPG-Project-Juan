@@ -16,7 +16,7 @@ ASSET_DIR = ROOT / "web" / "assets"
 ASSET_FILES = [
     "atlas_player.png", "atlas_juanbungo.png", "atlas_boss_anito.png",
     "atlas_boss_knight.png", "atlas_spirit.png", "atlas_machine.png",
-    "menu_bg.jpg", "bg_act1.jpg", "bg_act2.jpg", "portrait_juanbungo.jpg",
+    "menu_bg.jpg", "portrait_juanbungo.jpg",
 ]
 TABLE_FILES = {
     "job_lineages": "DT_JobLineages.json",
@@ -77,7 +77,8 @@ select, input[type=text] { background:#1c2130; color:#ECE6D9; border:1px solid #
   border:1px solid #2a2f3d; image-rendering:pixelated; cursor:crosshair; }
 #hud { position:absolute; top:8px; left:10px; right:10px; pointer-events:none; }
 #room-label { color:var(--jade); font-size:15px; }
-#wave-label { color:#c8c2b4; font-size:11px; margin-top:2px; }
+#wave-label { color:#c8c2b4; font-size:11px; margin-top:2px; max-width:640px;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 #hud-hp { width:220px; height:16px; margin-top:6px; }
 #hud-hp-text { font-size:11px; color:#ECE6D9; }
 #hud-weapon { color:var(--amber); font-size:11px; margin-top:3px; }
