@@ -5,3 +5,4 @@ __pycache__/
 
 # Godot editor backups
 *.tmp
+.tmp_preview/

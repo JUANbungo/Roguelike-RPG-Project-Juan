@@ -1,58 +1,74 @@
 # TIDES OF IRON & SPIRIT
 
-A dark-gothic tactical roguelike RPG built in **Godot 4**.
+A dark-gothic **browser action-roguelike RPG in pure HTML5 + JavaScript** — one file,
+double-click, play. No engine, no install, no server.
+
 Alternate 19th century: the kingdoms and spirit-realms of Southeast Asia stand against an
 industrial-gothic alliance of Europe and Frontier America — clockwork templars, steam-alchemists,
 and frontier gunslingers against mandirigma, pendekar, nak muay, crossbowmen, and bokator warriors.
 
-> **Engine switch:** the game moved from UE5 to Godot 4 — see `docs/GODOT_MIGRATION.md`.
-> The full UE5 C++ build is preserved under `archive/ue5/` as design reference.
+> **Engine history:** UE5 → Godot 4 → **pure JavaScript (current)**. The full UE5 C++ build is
+> preserved under `archive/ue5/` and the Godot 4.8 port under `archive/godot/`, both as design
+> reference. Every gameplay rule survived the moves — only the runtime changed.
+
+## ▶ Play it now
+
+**Download `TidesOfIronAndSpirit.html` and double-click it.** That's it. The file is fully
+self-contained: all 8 DataTable JSONs (124 rows) are embedded, saves go to your browser's
+localStorage, and it works offline.
+
+Rebuild it after editing any table or script:
+
+```bash
+python3 Tools/build_web.py        # -> TidesOfIronAndSpirit.html
+node tests/test_rules_js.js       # 35 rules-engine tests
+node tests/smoke_dom.js           # 17 headless boot-to-arena checks
+```
+
+## Gameplay (all live in the browser build)
+
+- **Main Menu → Shrine → Arena** flow with localStorage save/continue.
+- **Shrine:** name, 40-point budget across STR/AGI/SPI/RES, 8 Job1 lineage picks,
+  Pure path (80 stat cap, +20% potency) vs Hybrid path (65 cap, holstered weapon + [Q] swap),
+  29-weapon loadout with live affinity preview, Master Juan Bungo 5-step tutorial.
+- **Arena:** WASD + mouse-aim combat, LMB normal / RMB heavy attacks, 1–9 skill hotbar with
+  affinity-scaled cooldowns, room-by-room roguelike progression over `DT_RoguelikeRooms.json`
+  (multi-wave rooms, elite rooms, 2 Act bosses with phase ladders), room-clear heals, run summary.
+- **Enemy AI** (ported from the UE5 `TidesEnemyCharacter`/`TidesEnemyAIController`): telegraphed
+  strikes (1.15s windup, `>>` intent badge), 35% heavy chance, 1.4s post-strike cooldown,
+  Armor Break gauge (45% absorb / 45% mitigation).
+- **Elemental combo chain:** Soaked → Shocked (+45%, consumes Soaked) → Cursed (+30%) → Bleed (+15%).
+- **Weapon affinity matrix:** Native 100% / Regional Cousin 85% / Cross-Discipline 65% (+1 CD,
+  5% backlash) / Foreign-Heretical 50% (+2 CD, 25% backlash = 12% MaxHP, Corrupted Hybrid).
+- **Master Juan Bungo guide box:** tutorial steps, `WARNING_FOREIGN_WEAPON` (Shrine + 3-turn
+  combat throttle), `WARNING_BACKLASH_ARTIFACT`, `PRAISE_PURE_LINEAGE`.
+- **Stat math:** diminishing returns `50 + (S-50)^0.78 * 2.2`, resolved from the real
+  `ScalingFormula` strings (`"18 + (1.35 * AGI)"`, `"9 + Scaled(STR) * 0.95"`, …).
 
 ## Repository layout
 
 | Path | Contents |
 |---|---|
-| `docs/CoreRules.md` | Attributes, diminishing returns, path rules, weapon affinity, elemental combo chain |
-| `docs/UCoreRPGAttributeSet.md` | GAS attribute set design: attribute list, tags, formulas, C++ header sketch |
-| `docs/GettingStarted.md` | How to run it: maps, widget blueprints, page navigation, loading screen |
-| `docs/UI_Blueprints.md` | Widget trees for the character creator and action combat HUD, plus the `IMC_TidesCombat` input checklist |
-| `docs/HD2D_Pipeline.md` | HD-2D / 16-bit 2.5D visual pipeline: Paper2D, crisp texture settings, sprite material, 8-directional flipbook rig |
-| `docs/ArtStyle_HD2D_Guide.md` | Official art direction: master hex palette, PPU/outline standards, `M_Sprite_HD2D_Lit` setup, post-process lighting |
-| `docs/Roguelike_Dungeon_And_Tileset_Spec.md` | Act 1 / Act 2 biome tile specs, HUD affinity border mapping, main menu backdrop wiring |
-| `docs/GDD_Core_And_Balancing.md` | Faction resources, stat thresholds, mismatch matrix, 20-state animation list |
-| `docs/UI_UMG_Architecture.md` | Controls map and WBP widget hierarchy |
-| `docs/ROADMAP.md` | P0→P2 plan to a full roguelike RPG |
-| `docs/GODOT_MIGRATION.md` | **NEW** — why/how the engine switched from UE5 to Godot 4, structure map, fidelity checklist |
-| `project.godot` | **NEW** — Godot 4.8 project: input map (WASD/LMB/RMB/Q/1–9), 3 autoloads, GL Compatibility renderer |
-| `scripts/autoload/` | **NEW** — `data_tables.gd` (JSON loader), `rules.gd` (stat/affinity/combo/backlash engine), `game_state.gd` (state + save/load) |
-| `scripts/entities/` | **NEW** — `player.gd`, `enemy.gd` combat avatars (data-driven, telegraphed intents) |
-| `scripts/ui/` | **NEW** — main menu, Shrine planner, combat arena, Juan Bungo `GuideBox` |
-| `tests/test_rules.gd` | **NEW** — headless rules test: `godot --headless --script res://tests/test_rules.gd` |
-| `archive/ue5/` | **NEW** — frozen UE5 build (C++ module, .uproject, configs) kept as design reference |
-| `Source/.../TurnManagerComponent` | **NEW** — round/phase sequencer (`BeginCombat` / `AdvanceTurn` / `EndCombat`), broadcasts `OnPlayerTurnStarted` that drives the lineage dialogue throttle |
-| `Source/.../EnemyIntentComponent` | **NEW** — enemy AI scaffold: telegraphed intents, elemental status stacks, Soaked→Shocked→Cursed→Bleed combo chain, boss immunity list |
-| `Source/.../DungeonRunGenerator` | **NEW** — seeded run builder consuming `DT_RoguelikeRooms.json` (`FRoguelikeRoomRow`): Combat→Combat→Shrine/Elite→Boss per act |
-| `Source/.../TidesSaveGame` + `TidesSaveManager` | **NEW** — `USaveGame` for appearance, lineage, stats, loadout, run state + Blueprint save/load helpers |
-| `Data/DT_RoguelikeRooms.json` | 6 procedural roguelike rooms (Act 1 SEA Ruins + Act 2 Clockwork Fortress) with hazards, enemy waves, and rewards |
-| `Assets/` | Source art (true PNG, magenta chroma-key): `Sprites/` (player, races, Juan Bungo, 2 Act bosses), `Icons/`, `Portraits/`, plus drop-in `Tilesets/`, `UI/`, `Backgrounds/` for the addon sheets — full manifest in `Assets/README.md` |
-| `TidesOfIron_Prototype.html` | **Download and double-click** — self-contained browser prototype of the page flow and core rules (no install, no server) |
-| `Prototype/` | Served-mode prototype source (`index.html`) and the standalone build script |
-| `Tools/import_tides_assets.py` | UE5 editor Python: bulk-imports `Assets/` art into `/Game/Tides` with crisp HD-2D settings (see `docs/GettingStarted.md` §1b) |
-| `Data/DT_JobLineages.json` | Job1 / Job2 / Job3 / EnhanceUpgrade rows for all 8 lineages |
-| `Data/DT_JobSkills.json` | Combat skills per job tier (starting Job1 skill pack) |
-| `Data/DT_Weapons.json` | SEA and Occidental weapons with affinity tags and penalties |
-| `Data/DT_Artifacts.json` | Relics keyed to the four attributes and the combo chain |
-| `Data/DT_Enemies.json` | Spirit-realm and industrial-gothic enemies, mini-bosses, boss, and the guide NPC Master Juan Bungo |
-| `Data/DT_TutorialDialogue.json` | Master Juan Bungo tutorial lines and Shrine warnings (TriggerID / DialogueText / SkullStaffReaction) |
-| `Data/DT_GuideDialogue.json` | UE5-importable guide dialogue table for `FGuideDialogueRow` (Name / DialogueText / DefaultReaction) — assign to `GuideDialogueTable` on the guide widget |
-| `Prototype/` + `TidesOfIron_Prototype.html` | Browser design-reference build (still works; the Godot build supersedes it) |
+| `TidesOfIronAndSpirit.html` | **The game** — self-contained build (download & double-click) |
+| `web/rules.js` | Rules engine: stat math, affinity, backlash, combo chain, formula parser, save state (node-testable) |
+| `web/game.js` | Browser game: menu, Shrine, canvas arena, enemy AI, HUD, guide box |
+| `Tools/build_web.py` | Builds `TidesOfIronAndSpirit.html` from `Data/*.json` + `web/` sources |
+| `tests/test_rules_js.js` | Node test suite for the rules engine (35 checks) |
+| `tests/smoke_dom.js` | Headless DOM-stub smoke test: boot → shrine → arena → combat (17 checks) |
+| `Data/DT_*.json` | 8 tables / 124 rows: JobLineages (36), Weapons (29), Enemies (15), Artifacts (14), JobSkills (6), RoguelikeRooms (6), TutorialDialogue (8), GuideDialogue (10) |
+| `Assets/` | Source art (true PNG, magenta `#FF00FF` chroma-key) — manifest in `Assets/README.md` |
+| `docs/` | Core rules, GDD, art style guide, tileset spec, roadmap, web build notes |
+| `TidesOfIron_Prototype.html` + `Prototype/` | Older design-reference prototype (superseded by `TidesOfIronAndSpirit.html`) |
+| `archive/ue5/` | Frozen UE5 C++ build (design reference) |
+| `archive/godot/` | Frozen Godot 4.8 port (design reference) |
 
 ## DataTable JSON schema
 
-All JSON rows are formatted for UE5 `FTableRowBase` DataTable import. Every entry carries a
-unique `"Name"` key and the full column set: `DisplayName`, `CountryOrFaction`, `Category`,
-`NativeWeaponTag`, `PrimaryStat`, `ScalingFormula`, `StatThresholdReq`, `ThresholdBonusEffect`,
-`CorruptedHybridEffect`, `DrawbackOrCost`, `LoreFlavor`.
+All JSON rows keep the UE5 `FTableRowBase` layout so they stay importable in any future engine
+port. Every entry carries a unique `"Name"` key and the full column set: `DisplayName`,
+`CountryOrFaction`, `Category`, `NativeWeaponTag`, `PrimaryStat`, `ScalingFormula`,
+`StatThresholdReq`, `ThresholdBonusEffect`, `CorruptedHybridEffect`, `DrawbackOrCost`, `LoreFlavor`.
+The JS game consumes the exact same files the archived engine builds used.
 
 ## Design pillars
 
@@ -61,23 +77,10 @@ unique `"Name"` key and the full column set: `DisplayName`, `CountryOrFaction`, 
    foreign pairings a gamble, never a free lunch.
 3. **Pure path vs. hybrid path** — one lineage means an 80 stat cap and +20% threshold potency;
    crossing lineages buys a second holstered weapon slot at a 65 stat cap.
-4. **Terrain + status = kill chain** — Soaked -> Shocked -> Cursed -> Bleed.
+4. **Terrain + status = kill chain** — Soaked → Shocked → Cursed → Bleed.
 
 ## Status
 
-v0.1 design package. Implementation targets UE5.3+ with the Gameplay Ability System plugin.
-
-## Testing in a browser
-
-- **No setup:** download `TidesOfIron_Prototype.html` from the branch, double-click it. All
-  DataTable data is inlined; it implements the Main Menu → Shrine (stat allocation with the
-  `50 + (S-50)^0.78 * 2.2` diminishing returns, Pure 80 / Hybrid 65 caps) → loading screen →
-  Combat loop, evaluating weapon affinity and backlash rolls from the real tag rules.
-- **From source:** serve the repo root (`python3 -m http.server`) and open
-  `http://localhost:8000/Prototype/` — it reads the live `Data/*.json` tables. Regenerate the
-  standalone file after editing tables with `python3 Prototype/build_standalone.py`.
-- **The real UE5 build in a browser:** use Pixel Streaming (UE5 removed HTML5 builds). Enable the
-  **Pixel Streaming** plugin, launch the editor/packaged build with `-PixelStreamingIP=127.0.0.1
-  -PixelStreamingPort=8888` alongside a local signaling server from the *Pixel Streaming
-  Infrastructure* project, then open `http://localhost` in the browser. Local machine only —
-  do not expose the stream publicly without authentication.
+v0.3 — playable browser roguelike slice: full run loop over 6 rooms with 2 act bosses,
+combo detonations, backlash gambling, and persistent saves. Next up (see `docs/ROADMAP.md`):
+sprite slicing of the 16-bit sheets, more rooms per act, artifact rewards, and audio.
