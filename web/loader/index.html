@@ -48,12 +48,16 @@
   }
   button:hover { border-color: var(--jade); color: var(--jade); }
   button.primary { border-color: var(--jade); color: var(--jade); }
-  button.danger:hover { border-color: #e52633; color: #e52633; }
+  button.mini { padding: 2px 7px; font-size: 11px; }
   input[type="range"] { accent-color: var(--jade); }
+  input[type="number"] {
+    width: 56px; background: var(--panel2); color: var(--text);
+    border: 1px solid var(--line); font-family: inherit; padding: 4px 6px;
+  }
   main {
     flex: 1;
     display: grid;
-    grid-template-columns: 250px 1fr 330px;
+    grid-template-columns: 250px 1fr 340px;
     gap: 10px;
     padding: 10px;
     min-height: 0;
@@ -86,10 +90,6 @@
   .sheet-item .count { color: var(--dim); }
   .row { display: flex; align-items: center; gap: 8px; margin: 6px 0; font-size: 12px; }
   .row label { min-width: 86px; color: var(--dim); font-size: 11px; }
-  .row input[type="number"] {
-    width: 56px; background: var(--panel2); color: var(--text);
-    border: 1px solid var(--line); font-family: inherit; padding: 4px 6px;
-  }
   .row .val { min-width: 42px; color: var(--jade); font-size: 11px; }
   #sheetWrap {
     flex: 1;
@@ -101,8 +101,12 @@
     min-height: 240px;
   }
   #sheetCanvas { display: block; cursor: crosshair; }
-  #previewCanvas { background: #14161e; border: 1px solid var(--line); display: block; width: 100%; }
-  #rosterCanvas { background: #14161e; border: 1px solid var(--line); display: block; width: 100%; }
+  #previewCanvas, #rosterCanvas {
+    background: #14161e;
+    border: 1px solid var(--line);
+    display: block;
+    width: 100%;
+  }
   .playbar { display: flex; align-items: center; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
   #frameStrip {
     display: flex;
@@ -111,7 +115,7 @@
     padding: 6px;
     background: var(--panel);
     border: 1px solid var(--line);
-    min-height: 92px;
+    min-height: 96px;
   }
   .thumb {
     border: 1px solid var(--line);
@@ -119,8 +123,19 @@
     cursor: pointer;
     flex: 0 0 auto;
     padding: 2px;
+    position: relative;
   }
   .thumb.selected { border-color: var(--jade); background: #1c2a24; }
+  .thumb.playing { border-color: var(--cyan); box-shadow: 0 0 6px rgba(69,217,250,0.6); }
+  .thumb .idx {
+    position: absolute;
+    top: -1px; left: -1px;
+    background: #11131a;
+    color: var(--amber);
+    font-size: 9px;
+    padding: 0 3px;
+    border: 1px solid var(--line);
+  }
   .thumb canvas { display: block; }
   .anim-item {
     padding: 6px 8px;
@@ -134,8 +149,9 @@
     gap: 6px;
   }
   .anim-item.active { border-color: var(--cyan); color: var(--cyan); }
-  .anim-item .form-devil { color: var(--violet); }
-  .anim-item .form-normal { color: var(--jade); }
+  .anim-item .form-tag { cursor: pointer; text-decoration: underline dotted; }
+  .form-tag.form-devil { color: var(--violet); }
+  .form-tag.form-normal { color: var(--jade); }
   #toast {
     position: fixed;
     bottom: 14px;
@@ -164,7 +180,7 @@
 <body>
 <header>
   <h1>TIDES SPRITE ANIMATION LOADER</h1>
-  <span class="tag">slice sheets &middot; play animations &middot; normalize heights &middot; export for your game</span>
+  <span class="tag">slice &middot; play &middot; normalize heights &middot; export for your game</span>
   <span class="spacer"></span>
   <input type="file" id="fileInput" accept="image/*" multiple style="display:none">
   <button id="btnLoad">+ Load Sheet Image(s)</button>
@@ -176,7 +192,7 @@
     <div class="panel">
       <h2>Sheets</h2>
       <div id="sheetList"></div>
-      <div class="hint">Drop PNG/JPG anywhere on the sheet view. Samples are preloaded examples.</div>
+      <div class="hint">Drop PNG/JPG anywhere on the sheet view. Slicing auto-creates one animation per detected row.</div>
     </div>
     <div class="panel">
       <h2>Slice</h2>
@@ -192,8 +208,15 @@
       </div>
       <div class="row grid-only" style="display:none"><label>Rows</label><input type="number" id="gridRows" value="6" min="1"></div>
       <div class="row grid-only" style="display:none"><label>Cols</label><input type="number" id="gridCols" value="5" min="1"></div>
+      <div class="row"><label>Row form tag</label>
+        <select id="rowForm">
+          <option value="auto">auto (by sheet name)</option>
+          <option value="normal">normal (same height)</option>
+          <option value="devil">devil / transformed</option>
+        </select>
+      </div>
       <button id="btnSlice" class="primary">Re-slice sheet</button>
-      <div class="hint">Auto mode: reads corner background colors, finds connected sprites, trims each frame tight and sorts rows left-to-right.</div>
+      <div class="hint">Auto mode: corner background colors + connected sprites, trimmed tight, sorted rows left-to-right. Re-slicing replaces this sheet's animations.</div>
     </div>
     <div class="panel">
       <h2>Height Rules</h2>
@@ -211,26 +234,39 @@
 
   <div class="col">
     <div id="sheetWrap"><canvas id="sheetCanvas"></canvas></div>
+    <div class="playbar" style="margin:0">
+      <button id="btnSelAll" class="mini">Select all</button>
+      <button id="btnSelNone" class="mini">Clear</button>
+      <span class="hint" style="margin:0">Click thumbnails or the sheet to select frames.</span>
+    </div>
     <div id="frameStrip"></div>
   </div>
 
   <div class="col">
     <div class="panel">
       <h2>Animation Preview</h2>
-      <canvas id="previewCanvas" width="310" height="240"></canvas>
+      <canvas id="previewCanvas" width="316" height="250"></canvas>
       <div class="playbar">
-        <button id="btnPlay" class="primary">&#9654; Play</button>
-        <div class="row" style="margin:0"><label style="min-width:auto">FPS</label>
-          <input type="range" id="fps" min="1" max="30" value="8" style="width:90px">
-          <span class="val" id="fpsVal">8</span>
-        </div>
+        <button id="btnPlay" class="primary">&#10074;&#10074; Pause</button>
+        <button id="btnPrev" class="mini">&#9664;&#9664;</button>
+        <button id="btnNext" class="mini">&#9654;&#9654;</button>
+        <label class="hint" style="margin:0"><input type="checkbox" id="onion"> onion</label>
+        <select id="loopMode" class="mini">
+          <option value="loop">loop</option>
+          <option value="once">once</option>
+          <option value="pingpong">ping-pong</option>
+        </select>
       </div>
-      <div class="hint">Ground line = sprite feet. Bottom-center anchored, same as in-game drawFrame.</div>
+      <div class="playbar">
+        <span class="hint" style="margin:0">FPS</span>
+        <input type="range" id="fps" min="1" max="30" value="8" style="flex:1">
+        <span class="val" id="fpsVal">8</span>
+      </div>
     </div>
     <div class="panel">
       <h2>Roster (height check)</h2>
-      <canvas id="rosterCanvas" width="310" height="150"></canvas>
-      <div class="hint">First frame of every animation, bottom-aligned. All normal forms must share one height line; devil forms tower above.</div>
+      <canvas id="rosterCanvas" width="316" height="160"></canvas>
+      <div class="hint">First frame of every animation, bottom-aligned. Green dashed line = normal height; violet = devil height.</div>
     </div>
     <div class="panel">
       <h2>Animations</h2>
@@ -252,7 +288,6 @@
   <span>Frames: <b id="stFrames">0</b></span>
   <span>Selected: <b id="stSel">0</b></span>
   <span>Animations: <b id="stAnims">0</b></span>
-  <span id="stMsg"></span>
 </div>
 <div id="toast"></div>
 
@@ -269,8 +304,13 @@
     playing: true,
     playT: 0,
     playAnim: -1,
+    playDir: 1,
+    finished: false,
+    onion: false,
     settings: { normalHeight: 96, devilScale: 1.6 },
   };
+  let stripThumbs = [];
+  let lastPlayingFrame = -1;
 
   const $ = (id) => document.getElementById(id);
   const sheetCanvas = $("sheetCanvas");
@@ -289,15 +329,14 @@
   }
 
   function activeSheet() { return App.sheets[App.active] || null; }
+  function animSheet(anim) { return App.sheets[anim.sheet] || null; }
 
   /* ---------------- sheet loading ---------------- */
 
   function addSheet(name, img) {
     App.sheets.push({ name, img, frames: [], w: img.width, h: img.height });
     App.active = App.sheets.length - 1;
-    renderSheetList();
     sliceActiveSheet();
-    updateStatus();
   }
 
   function loadSample(entry) {
@@ -390,10 +429,10 @@
         boxes.push({ x: minX, y: minY, w: bw, h: bh });
       }
     }
-    return sortBoxes(boxes);
+    return sortIntoRows(boxes);
   }
 
-  function sortBoxes(boxes) {
+  function sortIntoRows(boxes) {
     const sorted = boxes.slice().sort((a, b) => a.y - b.y);
     const rows = [];
     for (const b of sorted) {
@@ -406,7 +445,7 @@
       row.items.sort((a, b) => a.x - b.x);
       for (const b of row.items) out.push(b);
     }
-    return out;
+    return { frames: out, rows: rows.map((r) => r.items.length) };
   }
 
   function gridSlice(sheet, rows, cols) {
@@ -419,7 +458,9 @@
     const data = cx.getImageData(0, 0, sheet.w, sheet.h).data;
     const mask = nonBgMask(data, sheet.w, sheet.h, parseInt($("tolerance").value, 10));
     const boxes = [];
+    const perRow = [];
     for (let r = 0; r < rows; r += 1) {
+      let inRow = 0;
       for (let c = 0; c < cols; c += 1) {
         const x0 = Math.floor(c * cw), y0 = Math.floor(r * chh);
         const x1 = Math.floor((c + 1) * cw), y1 = Math.floor((r + 1) * chh);
@@ -434,10 +475,38 @@
             if (y > maxY) maxY = y;
           }
         }
-        if (count >= 40) boxes.push({ x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 });
+        if (count >= 40) {
+          boxes.push({ x: minX, y: minY, w: maxX - minX + 1, h: maxY - minY + 1 });
+          inRow += 1;
+        }
       }
+      if (inRow > 0) perRow.push(inRow);
     }
-    return boxes;
+    return { frames: boxes, rows: perRow };
+  }
+
+  function guessRowForm(sheetName) {
+    const mode = $("rowForm").value;
+    if (mode !== "auto") return mode;
+    return /devil|demon|dragon|boss|monster/i.test(sheetName) ? "devil" : "normal";
+  }
+
+  function autoCreateRowAnims(sheetIdx, perRow) {
+    let start = 0;
+    perRow.forEach((count, r) => {
+      if (count === 0) return;
+      const frames = [];
+      for (let i = 0; i < count; i += 1) frames.push(start + i);
+      start += count;
+      App.anims.push({
+        name: "row" + (r + 1),
+        sheet: sheetIdx,
+        frames,
+        fps: 8,
+        form: guessRowForm(App.sheets[sheetIdx].name),
+      });
+    });
+    if (App.anims.length > 0) App.playAnim = App.anims.length - 1;
   }
 
   function sliceActiveSheet() {
@@ -445,29 +514,32 @@
     if (!sheet) return;
     const mode = $("sliceMode").value;
     const tol = parseInt($("tolerance").value, 10);
+    let result;
     if (mode === "grid") {
-      sheet.frames = gridSlice(sheet, parseInt($("gridRows").value, 10) || 1, parseInt($("gridCols").value, 10) || 1);
+      result = gridSlice(sheet, parseInt($("gridRows").value, 10) || 1, parseInt($("gridCols").value, 10) || 1);
     } else {
-      sheet.frames = autoSlice(sheet, tol);
+      result = autoSlice(sheet, tol);
     }
+    sheet.frames = result.frames;
+    App.anims = App.anims.filter((a) => a.sheet !== App.active);
     App.selection.clear();
+    autoCreateRowAnims(App.active, result.rows);
+    App.playT = 0;
+    App.playDir = 1;
+    App.finished = false;
+    renderSheetList();
     buildFrameStrip();
+    renderAnimList();
     drawSheet();
     updateStatus();
   }
 
   /* ---------------- sheet view ---------------- */
 
-  function fitSheetCanvas() {
-    const sheet = activeSheet();
-    if (!sheet) { sheetCanvas.width = 300; sheetCanvas.height = 120; return; }
-    sheetCanvas.width = sheet.w;
-    sheetCanvas.height = sheet.h;
-  }
-
   function drawSheet() {
-    fitSheetCanvas();
     const sheet = activeSheet();
+    sheetCanvas.width = sheet ? sheet.w : 300;
+    sheetCanvas.height = sheet ? sheet.h : 120;
     sctx.clearRect(0, 0, sheetCanvas.width, sheetCanvas.height);
     if (!sheet) {
       sctx.fillStyle = "#8a94a6";
@@ -506,6 +578,7 @@
       item.onclick = () => {
         App.active = i;
         App.selection.clear();
+        App.playT = 0;
         renderSheetList();
         buildFrameStrip();
         drawSheet();
@@ -520,26 +593,45 @@
   function buildFrameStrip() {
     const strip = $("frameStrip");
     strip.textContent = "";
+    stripThumbs = [];
+    lastPlayingFrame = -1;
     const sheet = activeSheet();
     if (!sheet) return;
     sheet.frames.forEach((f, i) => {
       const cell = document.createElement("div");
       cell.className = "thumb" + (App.selection.has(i) ? " selected" : "");
+      const badge = document.createElement("span");
+      badge.className = "idx";
+      badge.textContent = String(i);
       const cv = document.createElement("canvas");
       const scale = Math.min(1, 80 / Math.max(f.w, f.h));
       cv.width = Math.max(1, Math.round(f.w * scale));
       cv.height = Math.max(1, Math.round(f.h * scale));
       cv.getContext("2d").drawImage(sheet.img, f.x, f.y, f.w, f.h, 0, 0, cv.width, cv.height);
+      cell.appendChild(badge);
       cell.appendChild(cv);
       cell.onclick = () => {
         if (App.selection.has(i)) App.selection.delete(i);
         else App.selection.add(i);
-        buildFrameStrip();
+        cell.className = "thumb" + (App.selection.has(i) ? " selected" : "");
         drawSheet();
         updateStatus();
       };
+      stripThumbs[i] = cell;
       strip.appendChild(cell);
     });
+  }
+
+  function markPlayingFrame(frameIdx) {
+    if (frameIdx === lastPlayingFrame) return;
+    if (lastPlayingFrame >= 0 && stripThumbs[lastPlayingFrame]) {
+      stripThumbs[lastPlayingFrame].classList.remove("playing");
+    }
+    if (frameIdx >= 0 && stripThumbs[frameIdx]) {
+      stripThumbs[frameIdx].classList.add("playing");
+      stripThumbs[frameIdx].scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+    lastPlayingFrame = frameIdx;
   }
 
   /* ---------------- animations ---------------- */
@@ -548,19 +640,19 @@
     const sheet = activeSheet();
     if (!sheet) { toast("Load a sheet first"); return; }
     if (App.selection.size === 0) { toast("Select frames first (click thumbnails or the sheet)"); return; }
-    const name = ($("animName").value || "").trim()
-      || ("anim" + (App.anims.length + 1));
-    const form = $("animForm").value;
+    const name = ($("animName").value || "").trim() || ("anim" + (App.anims.length + 1));
     const frames = Array.from(App.selection).sort((a, b) => a - b);
     App.anims.push({
-      name, form, fps: parseInt($("fps").value, 10) || 8,
-      sheet: App.active, frames,
+      name, form: $("animForm").value, sheet: App.active, frames,
+      fps: parseInt($("fps").value, 10) || 8,
     });
     $("animName").value = "";
     App.playAnim = App.anims.length - 1;
+    App.playT = 0;
+    App.finished = false;
     renderAnimList();
     updateStatus();
-    toast(`Animation "${name}" created (${frames.length} frames, ${form})`);
+    toast(`Animation "${name}" created (${frames.length} frames, ${$("animForm").value})`);
   }
 
   function renderAnimList() {
@@ -572,15 +664,22 @@
       const left = document.createElement("span");
       left.textContent = `${a.name} \u00b7 ${a.frames.length}f \u00b7 ${a.fps}fps`;
       const right = document.createElement("span");
-      right.className = a.form === "devil" ? "form-devil" : "form-normal";
+      right.className = "form-tag " + (a.form === "devil" ? "form-devil" : "form-normal");
       right.textContent = a.form;
+      right.title = "Click to toggle normal / devil";
+      right.onclick = (e) => {
+        e.stopPropagation();
+        a.form = a.form === "devil" ? "normal" : "devil";
+        renderAnimList();
+      };
       item.appendChild(left);
       item.appendChild(right);
-      item.onclick = () => { App.playAnim = i; App.playT = 0; renderAnimList(); };
+      item.onclick = () => { App.playAnim = i; App.playT = 0; App.finished = false; renderAnimList(); };
       item.oncontextmenu = (e) => {
         e.preventDefault();
         App.anims.splice(i, 1);
         if (App.playAnim >= App.anims.length) App.playAnim = App.anims.length - 1;
+        App.playT = 0;
         renderAnimList();
         updateStatus();
       };
@@ -588,12 +687,70 @@
     });
   }
 
-  /* ---------------- preview + roster ---------------- */
+  /* ---------------- playback core (fixed-step, loop modes) ---------------- */
 
   function formHeight(form) {
     return form === "devil"
       ? App.settings.normalHeight * App.settings.devilScale
       : App.settings.normalHeight;
+  }
+
+  function playbackFrame(anim) {
+    const total = anim.frames.length;
+    if (total === 0) return -1;
+    if (total === 1) return 0;
+    const t = App.playT * anim.fps;
+    const mode = $("loopMode").value;
+    if (mode === "once") {
+      return Math.min(total - 1, Math.floor(t));
+    }
+    if (mode === "pingpong") {
+      const period = total * 2 - 2;
+      const m = t % period;
+      return Math.floor(m < total ? m : period - m);
+    }
+    return Math.floor(t) % total;
+  }
+
+  function tickPlayback(dt, anim) {
+    if (!App.playing || App.finished) return;
+    const total = anim.frames.length;
+    App.playT += dt;
+    const mode = $("loopMode").value;
+    const endTime = total / anim.fps;
+    if (mode === "once" && App.playT >= endTime) {
+      App.playT = endTime - 1e-4;
+      App.finished = true;
+      App.playing = false;
+      $("btnPlay").innerHTML = "&#9654; Play";
+    }
+  }
+
+  function stepFrame(dir) {
+    const anim = App.anims[App.playAnim];
+    if (!anim) return;
+    App.playing = false;
+    $("btnPlay").innerHTML = "&#9654; Play";
+    const total = anim.frames.length;
+    const cur = playbackFrame(anim);
+    const next = (cur + dir + total) % total;
+    App.playT = next / anim.fps;
+    App.finished = false;
+  }
+
+  /* ---------------- preview + roster ---------------- */
+
+  function drawGround(ctx, w, groundY) {
+    const grad = ctx.createLinearGradient(0, 0, 0, groundY);
+    grad.addColorStop(0, "#181c26");
+    grad.addColorStop(1, "#10131b");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, groundY);
+    ctx.strokeStyle = "rgba(138,148,166,0.45)";
+    ctx.beginPath();
+    ctx.moveTo(8, groundY + 0.5);
+    ctx.lineTo(w - 8, groundY + 0.5);
+    ctx.stroke();
   }
 
   function drawFrameAt(ctx, sheet, box, cx, groundY, targetH) {
@@ -603,66 +760,83 @@
     ctx.drawImage(sheet.img, box.x, box.y, box.w, box.h, cx - w / 2, groundY - h, w, h);
   }
 
-  function drawPreview(dt) {
-    const sheet = activeSheet();
-    pctx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
-    const groundY = previewCanvas.height - 24;
-    pctx.strokeStyle = "rgba(138,148,166,0.4)";
-    pctx.beginPath();
-    pctx.moveTo(10, groundY + 0.5);
-    pctx.lineTo(previewCanvas.width - 10, groundY + 0.5);
-    pctx.stroke();
+  function drawPreview() {
     const anim = App.anims[App.playAnim];
+    const sheet = anim ? animSheet(anim) : null;
+    const w = previewCanvas.width;
+    const h = previewCanvas.height;
+    const groundY = h - 26;
+    pctx.clearRect(0, 0, w, h);
+    drawGround(pctx, w, groundY);
     if (!anim || !sheet) {
       pctx.fillStyle = "#8a94a6";
       pctx.font = "12px monospace";
-      pctx.fillText("Create an animation to preview it here.", 14, 60);
+      pctx.fillText("Load a sheet \u2014 animations are auto-created per row.", 12, 50);
       return;
     }
-    if (App.playing) App.playT += dt;
-    const idx = anim.frames[Math.floor(App.playT * anim.fps) % anim.frames.length];
-    const box = sheet.frames[idx];
-    if (box) {
-      const targetH = formHeight(anim.form);
-      pctx.fillStyle = "rgba(0,0,0,0.35)";
-      pctx.beginPath();
-      pctx.ellipse(previewCanvas.width / 2, groundY, targetH * 0.22, targetH * 0.06, 0, 0, Math.PI * 2);
-      pctx.fill();
-      drawFrameAt(pctx, sheet, box, previewCanvas.width / 2, groundY, targetH);
+    const idx = playbackFrame(anim);
+    const box = sheet.frames[anim.frames[idx]];
+    if (!box) {
+      pctx.fillStyle = "#e52633";
+      pctx.font = "12px monospace";
+      pctx.fillText("Frame missing \u2014 re-slice this sheet.", 12, 50);
+      return;
     }
+    let targetH = formHeight(anim.form);
+    const maxH = groundY - 10;
+    if (targetH > maxH) targetH = maxH;
+    if (App.onion && anim.frames.length > 1) {
+      const prevIdx = (idx - 1 + anim.frames.length) % anim.frames.length;
+      const prevBox = sheet.frames[anim.frames[prevIdx]];
+      if (prevBox) {
+        pctx.globalAlpha = 0.22;
+        drawFrameAt(pctx, sheet, prevBox, w / 2, groundY, targetH);
+        pctx.globalAlpha = 1;
+      }
+    }
+    pctx.fillStyle = "rgba(0,0,0,0.4)";
+    pctx.beginPath();
+    pctx.ellipse(w / 2, groundY, targetH * 0.24, targetH * 0.06, 0, 0, Math.PI * 2);
+    pctx.fill();
+    drawFrameAt(pctx, sheet, box, w / 2, groundY, targetH);
     pctx.fillStyle = "#45d9fa";
     pctx.font = "11px monospace";
-    pctx.fillText(`${anim.name}  [${anim.form}]  frame ${anim.frames.indexOf(idx) + 1}/${anim.frames.length} @ ${anim.fps}fps`, 10, 16);
+    pctx.fillText(`${anim.name}  [${anim.form}]  ${idx + 1}/${anim.frames.length} @ ${anim.fps}fps`, 10, 16);
+    markPlayingFrame(anim.frames[idx]);
   }
 
   function drawRoster() {
-    rctx.clearRect(0, 0, rosterCanvas.width, rosterCanvas.height);
-    const groundY = rosterCanvas.height - 18;
-    rctx.strokeStyle = "rgba(138,148,166,0.4)";
-    rctx.beginPath();
-    rctx.moveTo(6, groundY + 0.5);
-    rctx.lineTo(rosterCanvas.width - 6, groundY + 0.5);
-    rctx.stroke();
-    let x = 26;
+    const w = rosterCanvas.width;
+    const h = rosterCanvas.height;
+    const groundY = h - 20;
+    rctx.clearRect(0, 0, w, h);
+    drawGround(rctx, w, groundY);
+    let x = 24;
+    let hasDevil = false;
     for (const anim of App.anims) {
-      const sheet = App.sheets[anim.sheet];
+      const sheet = animSheet(anim);
       const box = sheet && sheet.frames[anim.frames[0]];
       if (!box) continue;
-      const targetH = formHeight(anim.form);
-      drawFrameAt(rctx, sheet, box, x + (box.w * targetH / box.h) / 2, groundY, targetH);
+      const targetH = Math.min(formHeight(anim.form), groundY - 8);
+      const drawW = box.w * targetH / box.h;
+      drawFrameAt(rctx, sheet, box, x + drawW / 2, groundY, targetH);
       rctx.fillStyle = anim.form === "devil" ? "#b829e3" : "#27d99b";
       rctx.font = "9px monospace";
-      rctx.fillText(anim.name, x, groundY + 12);
-      x += Math.max(40, box.w * targetH / box.h) + 22;
-      if (x > rosterCanvas.width - 30) break;
+      rctx.fillText(anim.name, x, groundY + 13);
+      x += Math.max(38, drawW) + 20;
+      if (anim.form === "devil") hasDevil = true;
+      if (x > w - 30) break;
     }
-    const nh = App.settings.normalHeight;
-    rctx.strokeStyle = "rgba(39,217,155,0.5)";
+    const lines = [[App.settings.normalHeight, "rgba(39,217,155,0.55)"]];
+    if (hasDevil) lines.push([App.settings.normalHeight * App.settings.devilScale, "rgba(184,41,227,0.55)"]);
     rctx.setLineDash([4, 4]);
-    rctx.beginPath();
-    rctx.moveTo(6, groundY - nh);
-    rctx.lineTo(rosterCanvas.width - 6, groundY - nh);
-    rctx.stroke();
+    for (const [lh, color] of lines) {
+      rctx.strokeStyle = color;
+      rctx.beginPath();
+      rctx.moveTo(6, groundY - lh);
+      rctx.lineTo(w - 6, groundY - lh);
+      rctx.stroke();
+    }
     rctx.setLineDash([]);
   }
 
@@ -672,13 +846,14 @@
     if (App.anims.length === 0) { toast("Create at least one animation first"); return; }
     const cols = Math.max(...App.anims.map((a) => a.frames.length));
     const rows = App.anims.length;
-    if (!rows) return;
     let cellW = 1;
     let cellH = 1;
     for (const anim of App.anims) {
-      const sh = App.sheets[anim.sheet];
+      const sh = animSheet(anim);
+      if (!sh) continue;
       for (const fi of anim.frames) {
         const b = sh.frames[fi];
+        if (!b) continue;
         if (b.w > cellW) cellW = b.w;
         if (b.h > cellH) cellH = b.h;
       }
@@ -689,12 +864,12 @@
     const actx = atlas.getContext("2d");
     const animations = {};
     App.anims.forEach((anim, r) => {
-      const sh = App.sheets[anim.sheet];
+      const sh = animSheet(anim);
       anim.frames.forEach((fi, c) => {
-        const b = sh.frames[fi];
-        const ox = c * cellW + (cellW - b.w) / 2;
-        const oy = r * cellH + (cellH - b.h);
-        actx.drawImage(sh.img, b.x, b.y, b.w, b.h, ox, oy, b.w, b.h);
+        const b = sh && sh.frames[fi];
+        if (!b) return;
+        actx.drawImage(sh.img, b.x, b.y, b.w, b.h,
+          c * cellW + (cellW - b.w) / 2, r * cellH + (cellH - b.h), b.w, b.h);
       });
       animations[anim.name] = {
         start: r * cols, count: anim.frames.length,
@@ -732,8 +907,26 @@
   $("btnCreateAnim").onclick = createAnim;
   $("btnExport").onclick = exportAtlas;
   $("btnPlay").onclick = () => {
+    if (App.finished) { App.playT = 0; App.finished = false; }
     App.playing = !App.playing;
-    $("btnPlay").innerHTML = App.playing ? "&#9654; Play" : "&#10074;&#10074; Pause";
+    $("btnPlay").innerHTML = App.playing ? "&#10074;&#10074; Pause" : "&#9654; Play";
+  };
+  $("btnPrev").onclick = () => stepFrame(-1);
+  $("btnNext").onclick = () => stepFrame(1);
+  $("onion").onchange = (e) => { App.onion = e.target.checked; };
+  $("btnSelAll").onclick = () => {
+    const sheet = activeSheet();
+    if (!sheet) return;
+    sheet.frames.forEach((_, i) => App.selection.add(i));
+    buildFrameStrip();
+    drawSheet();
+    updateStatus();
+  };
+  $("btnSelNone").onclick = () => {
+    App.selection.clear();
+    buildFrameStrip();
+    drawSheet();
+    updateStatus();
   };
   $("sliceMode").onchange = () => {
     const grid = $("sliceMode").value === "grid";
@@ -742,7 +935,10 @@
   $("tolerance").oninput = (e) => { $("toleranceVal").textContent = e.target.value; };
   $("fps").oninput = (e) => {
     $("fpsVal").textContent = e.target.value;
-    if (App.anims[App.playAnim]) App.anims[App.playAnim].fps = parseInt(e.target.value, 10);
+    if (App.anims[App.playAnim]) {
+      App.anims[App.playAnim].fps = parseInt(e.target.value, 10);
+      renderAnimList();
+    }
   };
   $("normalHeight").oninput = (e) => {
     App.settings.normalHeight = parseInt(e.target.value, 10);
@@ -775,10 +971,10 @@
     });
   });
   window.addEventListener("keydown", (e) => {
-    if (e.key === " " && document.activeElement.tagName !== "INPUT") {
-      e.preventDefault();
-      $("btnPlay").click();
-    }
+    if (document.activeElement.tagName === "INPUT") return;
+    if (e.key === " ") { e.preventDefault(); $("btnPlay").click(); }
+    if (e.key === "ArrowLeft") stepFrame(-1);
+    if (e.key === "ArrowRight") stepFrame(1);
   });
 
   function updateStatus() {
@@ -795,7 +991,9 @@
   function loop(t) {
     const dt = Math.min(0.05, (t - last) / 1000 || 0);
     last = t;
-    drawPreview(dt);
+    const anim = App.anims[App.playAnim];
+    if (anim && App.playing && !App.finished) tickPlayback(dt, anim);
+    drawPreview();
     drawRoster();
     requestAnimationFrame(loop);
   }
