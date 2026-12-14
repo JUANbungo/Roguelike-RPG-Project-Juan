@@ -23,7 +23,7 @@ and frontier gunslingers against mandirigma, pendekar, nak muay, crossbowmen, an
 | `docs/UI_UMG_Architecture.md` | Controls map and WBP widget hierarchy |
 | `docs/ROADMAP.md` | P0→P2 plan to a full roguelike RPG |
 | `docs/GODOT_MIGRATION.md` | **NEW** — why/how the engine switched from UE5 to Godot 4, structure map, fidelity checklist |
-| `project.godot` | **NEW** — Godot 4.3 project: input map (WASD/LMB/RMB/Q/1–9), 3 autoloads, GL Compatibility renderer |
+| `project.godot` | **NEW** — Godot 4.8 project: input map (WASD/LMB/RMB/Q/1–9), 3 autoloads, GL Compatibility renderer |
 | `scripts/autoload/` | **NEW** — `data_tables.gd` (JSON loader), `rules.gd` (stat/affinity/combo/backlash engine), `game_state.gd` (state + save/load) |
 | `scripts/entities/` | **NEW** — `player.gd`, `enemy.gd` combat avatars (data-driven, telegraphed intents) |
 | `scripts/ui/` | **NEW** — main menu, Shrine planner, combat arena, Juan Bungo `GuideBox` |

@@ -7,7 +7,7 @@ The UE5 build lives on under `archive/ue5/` as design reference only.
 
 | # | Task | Status |
 |---|------|--------|
-| 1 | Godot 4.3 project: input map (WASD/LMB/RMB/Q/1–9), GL Compatibility, 3 autoloads | ✅ Done |
+| 1 | Godot 4.8 project: input map (WASD/LMB/RMB/Q/1–9), GL Compatibility, 3 autoloads | ✅ Done |
 | 2 | JSON DataTable loader (all 8 tables, 124 rows) | ✅ Done |
 | 3 | Rules engine: diminishing returns, affinity matrix, backlash, combo chain, warning throttle | ✅ Done + headless test (`tests/test_rules.gd`) |
 | 4 | Main Menu → Shrine → Arena scene flow | ✅ Done (placeholder circle avatars) |

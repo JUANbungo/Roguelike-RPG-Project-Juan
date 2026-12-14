@@ -9,7 +9,7 @@ config_version=5
 config/name="Tides of Iron & Spirit"
 config/description="Dark-gothic 16-bit 2.5D action-roguelike: Southeast Asian kingdoms & spirit-realms versus the industrial-gothic Occidental Ironclad League."
 run/main_scene="res://scenes/main_menu.tscn"
-config/features=PackedStringArray("4.3", "GL Compatibility")
+config/features=PackedStringArray("4.8", "GL Compatibility")
 
 [autoload]
 

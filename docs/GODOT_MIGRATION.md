@@ -16,7 +16,7 @@ reference under `archive/ue5/`; nothing was lost.
 
 | Path | Contents |
 |---|---|
-| `project.godot` | Godot 4.3 project: input map (WASD/LMB/RMB/Q/1–9), 3 autoloads, GL Compatibility |
+| `project.godot` | Godot 4.8 project: input map (WASD/LMB/RMB/Q/1–9), 3 autoloads, GL Compatibility |
 | `scripts/autoload/data_tables.gd` | Loads all 8 `Data/*.json` tables at startup, keyed by `Name`/`TriggerID` |
 | `scripts/autoload/rules.gd` | Rules engine: diminishing returns, affinity matrix, backlash, combo chain, warning throttle, formula parser |
 | `scripts/autoload/game_state.gd` | Character/run state + JSON save/load (`user://tides_save.json`) |
@@ -32,7 +32,7 @@ reference under `archive/ue5/`; nothing was lost.
 
 ## How to run
 
-1. Install Godot 4.3+ (Standard build, not .NET — no C# used).
+1. Install Godot 4.8 (Standard build, not .NET — no C# used). Any 4.x newer than 4.3 also works.
 2. Open the repo folder in the Project Manager and import.
 3. Press F5 — main scene is `scenes/main_menu.tscn`.
 
