@@ -72,7 +72,7 @@ func perform_attack(is_heavy: bool) -> void:
 			continue
 		if absf(rad_to_deg(facing.angle_to(to_enemy.normalized()))) > ATTACK_ARC_DEG * 0.5:
 			continue
-		enemy.take_damage(damage, weapon_row)
+		enemy.take_damage(damage, _weapon_element(weapon_row))
 
 	if penalty["backlash_chance"] > 0.0:
 		var backlash := Rules.roll_backlash(penalty, max_hp)
@@ -96,6 +96,21 @@ func heal(amount: float) -> void:
 
 func is_defeated() -> bool:
 	return hp <= 0.0
+
+
+func _weapon_element(weapon_row: Dictionary) -> String:
+	var text := (str(weapon_row.get("DisplayName", "")) + " "
+		+ str(weapon_row.get("NativeWeaponTag", ""))).to_lower()
+	if text.contains("lightning") or text.contains("thunder") \
+			or text.contains("aether") or text.contains("kidlat"):
+		return "Lightning"
+	if text.contains("curse") or text.contains("anito") \
+			or text.contains("spirit") or text.contains("keris") or text.contains("kris"):
+		return "Curse"
+	if text.contains("flame") or text.contains("scorch") \
+			or text.contains("burn") or text.contains("sulfur"):
+		return "Scorch"
+	return "Physical"
 
 
 func _draw() -> void:

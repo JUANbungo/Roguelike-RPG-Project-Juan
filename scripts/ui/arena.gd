@@ -150,6 +150,7 @@ func _spawn_next_wave() -> void:
 		enemy.player = player
 		enemy.died.connect(_on_enemy_died)
 		enemy.combo_triggered.connect(_on_combo_triggered)
+		enemy.combo_detonated.connect(_on_combo_detonated)
 		add_child(enemy)
 		enemies.append(enemy)
 		spawn_index += 1
@@ -266,8 +267,9 @@ func _on_hotbar_pressed(slot: int) -> void:
 
 	var target := _nearest_enemy()
 	if target != null:
-		target.take_damage(damage)
 		var status := _status_from_skill(skill)
+		var element := "Lightning" if status == "Shocked" else "Physical"
+		target.take_damage(damage, element)
 		if status != "":
 			target.apply_status(status)
 
@@ -327,6 +329,13 @@ func _on_backlash_taken(damage: float) -> void:
 
 func _on_combo_triggered(text: String) -> void:
 	combo_label.text = "COMBO: %s" % text
+	var tween := create_tween()
+	tween.tween_interval(2.0)
+	tween.tween_callback(func(): combo_label.text = "")
+
+
+func _on_combo_detonated(_enemy: TidesEnemy, bonus_damage: float) -> void:
+	combo_label.text = "COMBO DETONATION!  +%d dmg" % int(bonus_damage)
 	var tween := create_tween()
 	tween.tween_interval(2.0)
 	tween.tween_callback(func(): combo_label.text = "")
