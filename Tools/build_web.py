@@ -12,8 +12,15 @@ import pathlib
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-ASSET_DIR = ROOT / "web" / "assets"
-ASSET_FILES = []
+ASSET_DIR = ROOT / "Assets" / "gandalf"
+ASSET_FILES = [
+    "g_skin.png",
+    "g_shirt_green.png", "g_shirt_orange.png", "g_shirt_purple.png", "g_shirt_blue.png",
+    "g_pants_green.png", "g_pants_orange.png", "g_pants_purple.png", "g_pants_blue.png",
+    "g_hair1.png", "g_hair2.png", "g_hair3.png", "g_hair4.png",
+    "g_sword.png",
+    "g_slime_green.png", "g_slime_blue.png", "g_slime_red.png",
+]
 TABLE_FILES = {
     "job_lineages": "DT_JobLineages.json",
     "weapons": "DT_Weapons.json",
@@ -296,7 +303,7 @@ def main() -> int:
     size_kb = out.stat().st_size / 1024
     rows = sum(len(v) for v in data.values())
     print(f"Built {out.name} ({size_kb:.0f} KB, {rows} data rows, 8 tables, "
-          f"{len(assets)} embedded art files — sprites are forged procedurally)")
+          f"{len(assets)} embedded GandalfHardcore art layers)")
     return 0
 
 

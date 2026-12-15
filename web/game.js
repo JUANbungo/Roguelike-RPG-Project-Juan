@@ -367,6 +367,7 @@
     Forge.task("Forging the Wanderer", () => {
       Forge.sprites.player = forgePlayer(Run.appearance);
     });
+    Forge.task("Wearing the Gandalf Layers", () => { Gandalf.init(); });
     Forge.task("Summoning the Aswang Horde", () => { Forge.sprites.enemies = forgeEnemies(); });
     Forge.task("Binding the Serpent Kings", () => { Forge.sprites.bosses = forgeBosses(); });
     Forge.task("Laying the Temple Stones", () => { Forge.tiles = forgeTiles(); });
@@ -877,6 +878,77 @@
 
   const LOOK_EYES = ["#27D99B", "#e8922d", "#b829e3", "#9fd8fa"];
 
+  /* ================= GandalfHardcore layered sprite rig =================
+   * Real 800x448 aligned PNG layers (10x7 grid of 80x64 frames per sheet):
+   * rows 1-4 walk cycles (down/left/right/up), row 5 punch, row 6 kick.
+   * Layers stack in order: skin -> pants -> shirt -> hair -> hand item. */
+  const GANDALF_COSTUME = { bagani: "green", mandirigma: "orange", dalang: "purple", defector: "blue" };
+  const GANDALF_HAIR = { short: "g_hair1", long: "g_hair2", mohawk: "g_hair3", bald: "" };
+
+  const Gandalf = {
+    layers: {}, pending: 0, ready: false,
+    init() {
+      if (typeof Image === "undefined") return;
+      const src = (typeof window !== "undefined" && window.__TIDES_ASSETS__) || {};
+      let keys = 0;
+      for (const [key, url] of Object.entries(src)) {
+        if (!/^g_/.test(key) || !url) continue;
+        keys += 1;
+        this.pending += 1;
+        const img = new Image();
+        img.onload = () => {
+          this.pending -= 1;
+          if (this.pending <= 0) { this.ready = true; this.refresh(); }
+        };
+        img.onerror = () => { this.pending -= 1; };
+        img.src = url;
+        this.layers[key] = img;
+      }
+      if (keys === 0) return;
+      if (this.pending <= 0) { this.ready = true; this.refresh(); }
+    },
+    draw(ctx, key) {
+      const img = this.layers[key];
+      if (img && img.complete && img.naturalWidth) ctx.drawImage(img, 0, 0);
+    },
+    composePlayer(app) {
+      if (!this.ready || typeof makeCanvas !== "function") return null;
+      const look = app || {};
+      const c = makeCanvas(800, 448);
+      const ctx = c.getContext && c.getContext("2d");
+      if (!ctx || typeof ctx.drawImage !== "function") return null;
+      this.draw(ctx, "g_skin");
+      this.draw(ctx, "g_pants_" + (GANDALF_COSTUME[look.costume] || "green"));
+      this.draw(ctx, "g_shirt_" + (GANDALF_COSTUME[look.costume] || "green"));
+      const hair = GANDALF_HAIR[look.hair || "short"];
+      if (hair) this.draw(ctx, hair);
+      this.draw(ctx, "g_sword");
+      return c;
+    },
+    sprite(key, w, h) {
+      const img = this.layers[key];
+      if (!img || !img.complete || !img.naturalWidth || typeof makeCanvas !== "function") return null;
+      const c = makeCanvas(w, h);
+      const ctx = c.getContext && c.getContext("2d");
+      if (!ctx || typeof ctx.drawImage !== "function") return null;
+      ctx.drawImage(img, 0, 0, w, h, 0, 0, w, h);
+      return c;
+    },
+    refresh() {
+      if (typeof Forge === "undefined" || !Forge.sprites) return;
+      Forge.sprites.playerSheet = this.composePlayer(Run.appearance);
+      if (Forge.sprites.enemies) {
+        const green = this.sprite("g_slime_green", 64, 48);
+        const blue = this.sprite("g_slime_blue", 64, 48);
+        const red = this.sprite("g_slime_red", 64, 48);
+        if (green) Forge.sprites.enemies.E_Bog_Slime = green;
+        if (blue) Forge.sprites.enemies.E_Abyss_Slime = blue;
+        if (red) Forge.sprites.enemies.E_Cinder_Slime = red;
+      }
+      if (typeof refreshAppearance === "function" && typeof el === "function" && el("look-preview")) refreshAppearance();
+    },
+  };
+
   function applyHair(rows, style) {
     if (style === "long") {
       return rows.map((r, i) => (i >= 6 && i <= 8 ? "H" + r.slice(1, 10) + "H" : r));
@@ -1009,9 +1081,9 @@
 
     wavePool() {
       const act = this.theme();
-      if (act === "act1") return ["E_Aswang_Stalker", "E_Mambabarang_Hexer", "E_Penanggalan_Hoverer", "E_Leyak_Swallower", "E_Sigbin_Dasher", "E_Aswang_Spinner", "E_Ungo_Shade"];
-      if (act === "act2") return ["E_Krasue_Glutton", "E_Ma_Da_Drowner", "E_Naga_Sentinel", "E_Cog_Templar_Vanguard", "E_Steam_Adept", "E_Tikbalang_Outrider", "E_Cog_Hound_Mk2", "E_Steam_Gunner", "E_Mananggal_Seeker"];
-      if (act === "act3") return ["E_Outlaw_Preacher", "E_Cog_Elephant_WarEngine", "E_White_Sun_Inquisitor", "E_Naga_Sentinel", "E_Penanggalan_Hoverer", "E_Kapre_Bruteling", "E_Clockwork_Golem", "E_Void_Wraith", "E_Steam_Gunner"];
+      if (act === "act1") return ["E_Aswang_Stalker", "E_Mambabarang_Hexer", "E_Penanggalan_Hoverer", "E_Leyak_Swallower", "E_Sigbin_Dasher", "E_Aswang_Spinner", "E_Ungo_Shade", "E_Bog_Slime"];
+      if (act === "act2") return ["E_Krasue_Glutton", "E_Ma_Da_Drowner", "E_Naga_Sentinel", "E_Cog_Templar_Vanguard", "E_Steam_Adept", "E_Tikbalang_Outrider", "E_Cog_Hound_Mk2", "E_Steam_Gunner", "E_Mananggal_Seeker", "E_Abyss_Slime"];
+      if (act === "act3") return ["E_Outlaw_Preacher", "E_Cog_Elephant_WarEngine", "E_White_Sun_Inquisitor", "E_Naga_Sentinel", "E_Penanggalan_Hoverer", "E_Kapre_Bruteling", "E_Clockwork_Golem", "E_Void_Wraith", "E_Steam_Gunner", "E_Cinder_Slime"];
       return ["E_Aswang_Stalker", "E_Cog_Templar_Vanguard", "E_Naga_Sentinel", "E_White_Sun_Inquisitor", "E_Clockwork_Golem", "E_Void_Wraith", "E_Cog_Elephant_WarEngine"];
     },
 
@@ -1500,6 +1572,7 @@
       if (k.KeyD || k.ArrowRight) mx += 1;
       if (k.KeyW || k.ArrowUp) my -= 1;
       if (k.KeyS || k.ArrowDown) my += 1;
+      const anim = this.pAnim || (this.pAnim = { dir: 0, t: 0, moving: false });
       if (mx || my) {
         const len = Math.hypot(mx, my);
         const spd = d.speed * (p.dodgeT > 0 ? 2.4 : 1);
@@ -1507,6 +1580,12 @@
         p.y = clamp(p.y + (my / len) * spd * dt, GROUND_TOP + 20, H - 40);
         if (!mx) p.facing = 0;
         else p.facing = mx > 0 ? 1 : -1;
+        anim.moving = true;
+        anim.t += dt;
+        anim.dir = Math.abs(mx) > Math.abs(my) ? (mx > 0 ? 2 : 1) : (my > 0 ? 0 : 3);
+      } else if (anim) {
+        anim.moving = false;
+        anim.t = 0;
       }
       if (p.facing === 0) p.facing = this.aimX < p.x ? -1 : 1;
       for (let i = this.projectiles.length - 1; i >= 0; i -= 1) {
@@ -1774,15 +1853,31 @@
       ctx.fill();
       const bob = Math.sin(performance.now() / 240) * 2;
       if (p.hitT > 0 && typeof ctx.filter === "string") ctx.filter = "brightness(2.2) saturate(0.4)";
-      ctx.save();
-      if (p.facing < 0) {
-        ctx.translate(Math.round(p.x), 0);
-        ctx.scale(-1, 1);
-        ctx.drawImage(sprite, -20, Math.round(p.y - 44 + bob), 40, 48);
+      const sheet = Forge.sprites.playerSheet;
+      if (sheet) {
+        const anim = this.pAnim || { dir: 0, t: 0, moving: false };
+        let row = 0;
+        let frame = 0;
+        if (p.attackAnim > 0) {
+          row = 4;
+          frame = Math.min(7, Math.floor((1 - p.attackAnim / 0.18) * 8));
+        } else if (anim.moving) {
+          row = anim.dir;
+          frame = Math.floor(anim.t * 11) % 8;
+        }
+        ctx.drawImage(sheet, frame * 80, row * 64, 80, 64,
+          Math.round(p.x - 20), Math.round(p.y - 44 + bob), 40, 48);
       } else {
-        ctx.drawImage(sprite, Math.round(p.x - 20), Math.round(p.y - 44 + bob), 40, 48);
+        ctx.save();
+        if (p.facing < 0) {
+          ctx.translate(Math.round(p.x), 0);
+          ctx.scale(-1, 1);
+          ctx.drawImage(sprite, -20, Math.round(p.y - 44 + bob), 40, 48);
+        } else {
+          ctx.drawImage(sprite, Math.round(p.x - 20), Math.round(p.y - 44 + bob), 40, 48);
+        }
+        ctx.restore();
       }
-      ctx.restore();
       if (typeof ctx.filter === "string") ctx.filter = "none";
       if (p.attackAnim > 0) {
         const ang = Math.atan2(this.aimY - p.y, this.aimX - p.x);
@@ -1865,8 +1960,13 @@
       if (pctx) {
         pctx.imageSmoothingEnabled = false;
         pctx.clearRect(0, 0, 80, 96);
-        const sprite = Forge.sprites ? Forge.sprites.player : null;
-        if (sprite) pctx.drawImage(sprite, 0, 0, sprite.width, sprite.height, 0, 0, 80, 96);
+        const sheet = Forge.sprites ? Forge.sprites.playerSheet : null;
+        if (sheet) {
+          pctx.drawImage(sheet, 0, 0, 80, 64, 0, 0, 80, 64);
+        } else {
+          const sprite = Forge.sprites ? Forge.sprites.player : null;
+          if (sprite) pctx.drawImage(sprite, 0, 0, sprite.width, sprite.height, 0, 0, 80, 96);
+        }
       }
     }
     const groups = [

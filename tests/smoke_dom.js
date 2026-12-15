@@ -190,6 +190,16 @@ step("findEnemyRow", () => {
   if (!row || !String(row.Name).length) throw new Error("row not found");
 });
 
+step("slime enemies exist in data + wave pools", () => {
+  const row = Game.Arena.findEnemyRow("E_Bog_Slime");
+  if (!row || !String(row.Name).length) throw new Error("Bog Slime row missing");
+  for (const id of ["E_Bog_Slime", "E_Abyss_Slime", "E_Cinder_Slime"]) {
+    if (!Game.Arena.findEnemyRow(id)) throw new Error(`${id} missing`);
+  }
+  const pool = Game.Arena.wavePool();
+  if (!pool.some((n) => /Slime/.test(n))) throw new Error("no slime in current wave pool");
+});
+
 step("waves advance over ticks + combat ticks survive", () => {
   Game.Arena.player.hp = 1e9;
   for (let i = 0; i < 90; i += 1) Game.Arena.update(1 / 60);
