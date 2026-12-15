@@ -473,64 +473,133 @@
 
   function forgeBackdrops() {
     const defs = {
-      act1: { sky: ["#0d1a24", "#12283a"], moon: "#9fd8fa", shape: "#0a141c", kind: "sea" },
+      act1: { sky: ["#0d1a24", "#12283a"], moon: "#9fd8fa", shape: "#0a141c", kind: "forest" },
       act2: { sky: ["#1a1410", "#2a1c14"], moon: "#e8922d", shape: "#120d0a", kind: "factory" },
       act3: { sky: ["#150e1e", "#241430"], moon: "#b829e3", shape: "#0e0814", kind: "ruins" },
       throne: { sky: ["#1c0e14", "#33101c"], moon: "#e52633", shape: "#120810", kind: "throne" },
     };
     const out = {};
     for (const [name, d] of Object.entries(defs)) {
-      const c = makeCanvas(W, 220);
-      const ctx = c.getContext("2d");
-      const grad = typeof ctx.createLinearGradient === "function" ? ctx.createLinearGradient(0, 0, 0, 220) : null;
+      const far = makeCanvas(W + 40, 220);
+      const fc = far.getContext("2d");
+      const grad = typeof fc.createLinearGradient === "function" ? fc.createLinearGradient(0, 0, 0, 220) : null;
       if (grad) {
         grad.addColorStop(0, d.sky[0]);
         grad.addColorStop(1, d.sky[1]);
-        ctx.fillStyle = grad;
+        fc.fillStyle = grad;
       } else {
-        ctx.fillStyle = d.sky[0];
+        fc.fillStyle = d.sky[0];
       }
-      ctx.fillRect(0, 0, W, 220);
-      for (let i = 0; i < 90; i += 1) {
-        const sx = rand(0, W);
+      fc.fillRect(0, 0, W + 40, 220);
+      for (let i = 0; i < 110; i += 1) {
+        const sx = rand(0, W + 40);
         const sy = rand(0, 140);
-        const b = rand(0.25, 0.9);
-        ctx.fillStyle = "rgba(236,230,217," + b.toFixed(2) + ")";
-        ctx.fillRect(Math.round(sx), Math.round(sy), Math.random() < 0.15 ? 2 : 1, Math.random() < 0.15 ? 2 : 1);
+        const b = rand(0.2, 0.9);
+        fc.fillStyle = "rgba(236,230,217," + b.toFixed(2) + ")";
+        fc.fillRect(Math.round(sx), Math.round(sy), Math.random() < 0.12 ? 2 : 1, Math.random() < 0.12 ? 2 : 1);
       }
-      ctx.fillStyle = d.moon;
-      ctx.beginPath();
-      ctx.arc(W - 160, 60, 26, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.globalAlpha = 0.18;
-      ctx.beginPath();
-      ctx.arc(W - 160, 60, 36, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = d.shape;
-      ctx.globalAlpha = 0.45;
-      for (let i = 0; i < 16; i += 1) {
-        const x = i * 64 + rand(-12, 12);
-        const h = d.kind === "factory" ? rand(80, 180) : rand(50, 130);
-        ctx.fillRect(x, 220 - h, rand(40, 80), h);
+      fc.fillStyle = d.moon;
+      fc.beginPath();
+      fc.arc(W - 140, 60, 26, 0, Math.PI * 2);
+      fc.fill();
+      fc.globalAlpha = 0.16;
+      fc.beginPath();
+      fc.arc(W - 140, 60, 42, 0, Math.PI * 2);
+      fc.fill();
+      fc.globalAlpha = 1;
+      const fog = typeof fc.createLinearGradient === "function" ? fc.createLinearGradient(0, 120, 0, 220) : null;
+      if (fog) {
+        fog.addColorStop(0, "rgba(140,160,190,0)");
+        fog.addColorStop(1, "rgba(140,160,190,0.22)");
+        fc.fillStyle = fog;
+      } else {
+        fc.fillStyle = "rgba(140,160,190,0.1)";
       }
-      ctx.globalAlpha = 1;
-      for (let i = 0; i < 14; i += 1) {
-        const x = i * 72 + rand(-10, 10);
-        const h = d.kind === "factory" ? rand(60, 150) : rand(40, 110);
-        ctx.fillRect(x, 220 - h, rand(30, 60), h);
-        if (d.kind === "factory" && Math.random() < 0.6) {
-          ctx.fillStyle = d.moon;
-          ctx.globalAlpha = 0.5;
-          ctx.fillRect(x + rand(6, 18), 220 - h - 6, 4, 6);
-          ctx.globalAlpha = 1;
-          ctx.fillStyle = d.shape;
+      fc.fillRect(0, 120, W + 40, 100);
+
+      const silhouette = (cv, color, alpha, hMin, hMax, step, kind) => {
+        const c2 = cv.getContext("2d");
+        c2.fillStyle = color;
+        c2.globalAlpha = alpha;
+        if (kind === "forest") {
+          for (let x = -20; x < W + 40; x += step + rand(0, 26)) {
+            const h = rand(hMin, hMax);
+            const w = rand(26, 44);
+            for (let tier = 0; tier < 3; tier += 1) {
+              const tw = w * (1 - tier * 0.26);
+              const ty = 220 - h + tier * (h * 0.22);
+              c2.beginPath();
+              c2.moveTo(x, ty);
+              c2.lineTo(x - tw / 2, ty + h * 0.3);
+              c2.lineTo(x + tw / 2, ty + h * 0.3);
+              c2.closePath();
+              c2.fill();
+            }
+            c2.fillRect(x - 2, 220 - h * 0.3, 4, h * 0.3);
+          }
+        } else {
+          for (let x = -20; x < W + 40; x += step + rand(0, 30)) {
+            const h = rand(hMin, hMax);
+            const w = rand(30, 62);
+            c2.fillRect(x, 220 - h, w, h);
+            if (kind === "factory" && Math.random() < 0.5) {
+              c2.fillRect(x + w * 0.3, 220 - h - rand(10, 26), 6, 30);
+            }
+            if (kind === "ruins" && Math.random() < 0.4) {
+              c2.fillRect(x - 6, 220 - h - 8, w + 12, 8);
+            }
+            if (kind === "throne") {
+              c2.fillRect(x + w / 2 - 3, 220 - h - 14, 6, 14);
+            }
+          }
+        }
+        c2.globalAlpha = 1;
+      };
+
+      const mid = makeCanvas(W + 40, 220);
+      silhouette(mid, d.shape, 0.5, 90, 170, 58, d.kind);
+      const near = makeCanvas(W + 40, 220);
+      silhouette(near, d.shape, 0.92, 120, 210, 84, d.kind);
+
+      const rays = makeCanvas(W, H);
+      const rc = rays.getContext("2d");
+      if (rc && typeof rc.globalCompositeOperation === "string") {
+        rc.globalCompositeOperation = "lighter";
+        for (let i = 0; i < 5; i += 1) {
+          const x = rand(60, W - 60);
+          const w = rand(30, 70);
+          const a = rand(0.03, 0.07);
+          const rg = typeof rc.createLinearGradient === "function" ? rc.createLinearGradient(x, 0, x - 60, H) : null;
+          if (rg) {
+            rg.addColorStop(0, "rgba(236,230,217," + a.toFixed(3) + ")");
+            rg.addColorStop(1, "rgba(236,230,217,0)");
+            rc.fillStyle = rg;
+          } else {
+            rc.fillStyle = "rgba(236,230,217,0.04)";
+          }
+          rc.beginPath();
+          rc.moveTo(x, 0);
+          rc.lineTo(x + w, 0);
+          rc.lineTo(x + w - 90, H);
+          rc.lineTo(x - 90, H);
+          rc.closePath();
+          rc.fill();
         }
       }
-      if (d.kind === "sea" || d.kind === "throne") {
-        for (let i = 0; i < 8; i += 1) ctx.fillRect(i * 130 + 20, 190, 90, 8);
+
+      const vignette = makeCanvas(W, H);
+      const vc = vignette.getContext("2d");
+      if (vc && typeof vc.createRadialGradient === "function") {
+        const vg = vc.createRadialGradient(W / 2, H / 2, H * 0.42, W / 2, H / 2, H * 0.92);
+        vg.addColorStop(0, "rgba(4,6,12,0)");
+        vg.addColorStop(1, "rgba(4,6,12,0.62)");
+        vc.fillStyle = vg;
+      } else {
+        vc.fillStyle = "rgba(4,6,12,0.2)";
       }
-      out[name] = c;
+      vc.fillRect(0, 0, W, H);
+
+      out[name] = { far, mid, near, rays, vignette };
     }
     return out;
   }
@@ -1195,6 +1264,7 @@
       this.numbers = [];
       this.totems = [];
       this.particles = [];
+      this.ambient = [];
       this.hotbarCooldowns = [];
       this.bossPending = false;
       this.paused = false;
@@ -1655,6 +1725,23 @@
         pt.vy += 260 * dt;
         if (pt.life <= 0) this.particles.splice(i, 1);
       }
+      const amColors = { act1: "#9fd8fa", act2: "#e8922d", act3: "#b829e3", throne: "#e52633" };
+      if (this.ambient.length < 42 && Math.random() < 0.4) {
+        this.ambient.push({
+          x: rand(0, W), y: rand(GROUND_TOP - 170, H - 20),
+          vx: rand(-6, 10), vy: rand(-14, -5),
+          size: Math.random() < 0.2 ? 2 : 1,
+          alpha: rand(0.15, 0.5), tw: rand(0, 6.28),
+          color: amColors[this.theme()] || "#ece6d9",
+        });
+      }
+      for (let i = this.ambient.length - 1; i >= 0; i -= 1) {
+        const am = this.ambient[i];
+        am.tw += dt * 2.4;
+        am.x += (am.vx + Math.sin(am.tw) * 6) * dt;
+        am.y += am.vy * dt;
+        if (am.y < GROUND_TOP - 190 || am.x < -10 || am.x > W + 10) this.ambient.splice(i, 1);
+      }
       for (const e of this.enemies.slice()) this.updateEnemy(e, dt);
       this.autoAttack();
       if (this.betweenWaves && !this.paused && this.running) {
@@ -1765,7 +1852,24 @@
       ctx.fillStyle = "#0b0d14";
       ctx.fillRect(0, 0, W, H);
       const backdrop = (Forge.backdrops || {})[theme];
-      if (backdrop) ctx.drawImage(backdrop, 0, 0, W, 220);
+      if (backdrop && backdrop.far) {
+        const px = this.player ? this.player.x : W / 2;
+        const drift = (W / 2 - px) * 0.03 + Math.sin(performance.now() / 5200) * 7;
+        ctx.drawImage(backdrop.far, Math.round(drift * 0.3) - 20, 0, W + 40, 220);
+        ctx.drawImage(backdrop.mid, Math.round(drift * 0.6) - 20, 0, W + 40, 220);
+        if (backdrop.rays) {
+          if (typeof ctx.globalCompositeOperation === "string") {
+            ctx.globalCompositeOperation = "screen";
+            ctx.drawImage(backdrop.rays, 0, 0);
+            ctx.globalCompositeOperation = "source-over";
+          } else {
+            ctx.drawImage(backdrop.rays, 0, 0);
+          }
+        }
+        ctx.drawImage(backdrop.near, Math.round(drift) - 20, 0, W + 40, 220);
+      } else if (backdrop) {
+        ctx.drawImage(backdrop, 0, 0, W, 220);
+      }
       const tile = (Forge.tiles || {})[theme];
       if (tile) {
         const rowsN = 6;
@@ -1809,6 +1913,12 @@
         ctx.fillRect(Math.round(pt.x), Math.round(pt.y), pt.size, pt.size);
         ctx.globalAlpha = 1;
       }
+      for (const am of this.ambient) {
+        ctx.globalAlpha = Math.max(0, Math.min(0.8, am.alpha * (0.6 + 0.4 * Math.sin(am.tw)))) * 0.8;
+        ctx.fillStyle = am.color;
+        ctx.fillRect(Math.round(am.x), Math.round(am.y), am.size, am.size);
+        ctx.globalAlpha = 1;
+      }
       for (const orb of this.orbs) {
         ctx.fillStyle = "#27D99B";
         ctx.beginPath();
@@ -1832,6 +1942,7 @@
         ctx.fillText(n.txt, Math.round(n.x), Math.round(n.y));
         ctx.globalAlpha = 1;
       }
+      if (backdrop && backdrop.vignette) ctx.drawImage(backdrop.vignette, 0, 0);
       if (this.waveBannerT > 0) {
         ctx.globalAlpha = Math.min(1, this.waveBannerT);
         ctx.fillStyle = "#e8922d";
