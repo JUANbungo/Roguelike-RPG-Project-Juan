@@ -665,6 +665,7 @@ window.__ASSET_BASE_URL__ = "./assets/";
     { id: "cyan",   col: "#60d6fa", name: "Storm" },
   ];
 
+  const STARTER_JOBS = ["bloodblade", "ossuary_weaver", "hexslinger"]; // Sword, Magic, Range — add more class ids here to unlock later jobs
   const CLASSES = [
     {
       id: "bloodblade", name: "Bloodblade", tier2Id: "crimson_executioner", tier2Name: "Crimson Executioner",
@@ -977,7 +978,7 @@ window.__ASSET_BASE_URL__ = "./assets/";
       const grid = el("class-grid");
       grid.innerHTML = "";
       const embImg = Assets.get("ui/ui_class_emblems_sheet.png");
-      CLASSES.forEach((c) => {
+      STARTER_JOBS.map((id) => CLASSES.find((c) => c.id === id)).filter(Boolean).forEach((c) => {
         const card = document.createElement("button");
         card.className = "class-card" + (c.id === Run.classId ? " selected" : "");
         const cv = document.createElement("canvas");
@@ -989,7 +990,7 @@ window.__ASSET_BASE_URL__ = "./assets/";
         info.innerHTML =
           `<div class="class-card-name">${c.name}</div>` +
           `<div class="class-card-sub">&rarr; ${c.tier2Name}</div>` +
-          `<span class="role-tag ${c.isRanged ? "role-ranged" : "role-melee"}">${c.isRanged ? "RANGED" : "MELEE TANK"}</span>`;
+          `<span class="role-tag ${c.isRanged ? "role-ranged" : "role-melee"}">${c.roleLabel}</span>`;
         card.appendChild(cv);
         card.appendChild(info);
         card.onclick = () => { Sfx.play("hit"); this.selectClass(c.id); };
