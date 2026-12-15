@@ -60,6 +60,12 @@ h2 { color:var(--amber); font-size:16px; letter-spacing:2px; }
   border:1px solid #3a4152; cursor:pointer; font-family:inherit; font-size:11px; }
 .lineage-btn.selected { border-color:var(--jade); color:var(--jade); }
 .lineage-btn:hover { border-color:var(--amber); }
+#shrine-jobs { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; }
+.job-btn { padding:12px 6px; background:#1c2130; color:#ECE6D9; border:1px solid #3a4152;
+  cursor:pointer; font-family:inherit; font-size:13px; letter-spacing:1px; }
+.job-btn.selected { border-color:var(--jade); color:var(--jade); background:#1f2536; }
+.job-btn:hover { border-color:var(--amber); }
+.step-label { color:#6d7482; font-size:10px; letter-spacing:2px; }
 select, input[type=text] { background:#1c2130; color:#ECE6D9; border:1px solid #3a4152;
   padding:6px; font-family:inherit; width:100%; font-size:12px; }
 .affinity { color:var(--amber); font-size:12px; min-height:16px; }
@@ -151,9 +157,14 @@ select, input[type=text] { background:#1c2130; color:#ECE6D9; border:1px solid #
   </div>
 
   <div id="shrine" class="screen">
-    <h2>THE SHRINE OF OATHS</h2>
+    <h2>CHARACTER CREATION &mdash; THE SHRINE OF OATHS</h2>
     <div class="panel">
-      <div class="stat-row"><span class="stat-name">NAME</span>
+      <div class="step-label">STEP 1 &mdash; CHOOSE YOUR JOB</div>
+      <div id="shrine-jobs" style="margin:8px 0 4px;"></div>
+    </div>
+    <div class="panel">
+      <div class="step-label">STEP 2 &mdash; MANAGE YOUR STATS</div>
+      <div class="stat-row" style="margin-top:8px;"><span class="stat-name">NAME</span>
         <input type="text" id="shrine-name" maxlength="20" style="width:200px"></div>
       <div id="shrine-stats"></div>
       <div id="shrine-budget" class="affinity"></div>
@@ -161,8 +172,8 @@ select, input[type=text] { background:#1c2130; color:#ECE6D9; border:1px solid #
     </div>
     <div class="shrine-grid">
       <div class="panel">
-        <h2>JOB LINEAGE (Job1)</h2>
-        <div id="shrine-lineages"></div>
+        <div class="step-label">STEP 3 &mdash; LINEAGE (oath of blood)</div>
+        <div id="shrine-lineages" style="margin-top:6px;"></div>
       </div>
       <div class="panel">
         <h2>ARMAMENTS</h2>

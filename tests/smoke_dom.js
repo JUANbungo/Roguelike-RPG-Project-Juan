@@ -140,11 +140,23 @@ step("lineage select -> pure path flags", () => {
   if (!TIDES.State.selectedJobNodes.length) throw new Error("lineage not selected");
 });
 
-step("commit shrine -> arena opens + wave 1 incoming", () => {
+step("job selection sets weapon, skill, stat preset", () => {
+  const jobs = elements.get("shrine-jobs").children;
+  if (jobs.length !== 6) throw new Error(`expected 6 job buttons, got ${jobs.length}`);
+  jobs[0].onclick();
+  if (TIDES.State.primaryWeaponId !== "W_Phil_Kampilan_RiverDatu") throw new Error("swordman weapon not set");
+  jobs[2].onclick();
+  if (TIDES.State.primaryWeaponId !== "W_VN_CoLoa_Crossbow") throw new Error("archer weapon not set");
+  if (TIDES.State.unspentPoints !== 24) throw new Error(`expected 24 free points, got ${TIDES.State.unspentPoints}`);
+  if (!elements.get("shrine-jobs").children[2].className.includes("selected")) throw new Error("archer not marked selected");
+});
+
+step("commit shrine -> arena opens + job skill equipped", () => {
   elements.get("shrine-commit").onclick();
   if (elements.get("arena").style.display !== "flex") throw new Error("arena not shown");
   if (!Game.Arena.running) throw new Error("arena not running");
   if (!Game.Arena.betweenWaves) throw new Error("betweenWaves not set");
+  if (Game.Run.skills[0] !== "SKL_SEA_MuaTenThan") throw new Error(`archer starting skill missing: ${Game.Run.skills[0]}`);
 });
 
 step("parseWaves (wave list)", () => {
@@ -186,7 +198,27 @@ step("kill enemy grants xp", () => {
   if (Game.Run.kills !== before + 1) throw new Error("kill not counted");
 });
 
+step("auto attack fires at nearby enemy", () => {
+  Game.Arena.enemies = [];
+  Game.Arena.paused = false;
+  Game.Arena.player.hp = 1e9;
+  Game.Arena.player.iframes = 0;
+  const foe = Game.Arena.spawnEnemy("E_Aswang_Stalker", false);
+  foe.x = Game.Arena.player.x + 80;
+  foe.y = Game.Arena.player.y;
+  foe.hp = foe.maxHp;
+  const before = foe.hp;
+  Game.Arena.normalCd = 0;
+  Game.Arena.update(1 / 60);
+  Game.Arena.paused = false;
+  if (foe.hp >= before && Game.Run.kills === 0 && !Game.Arena.projectiles.length) {
+    throw new Error("auto attack did not fire at nearby enemy");
+  }
+  Game.Arena.enemies = [];
+});
+
 step("player attack cooldown gating", () => {
+  Game.Arena.paused = false;
   Game.Arena.aimX = 700;
   Game.Arena.aimY = 400;
   Game.Arena.normalCd = 0;
@@ -195,6 +227,7 @@ step("player attack cooldown gating", () => {
 });
 
 step("skill cast sets cooldown", () => {
+  Game.Arena.paused = false;
   Game.Arena.hotbarCooldowns[0] = 0;
   Game.Arena.useSkill(0);
   if (!(Game.Arena.hotbarCooldowns[0] > 0)) throw new Error("cooldown not applied");
@@ -203,6 +236,8 @@ step("skill cast sets cooldown", () => {
 step("weapon swap (no crash)", () => Game.Arena.swapWeapons());
 
 step("level-up -> card offer pauses, card click resumes", () => {
+  Game.Arena.paused = false;
+  elements.get("card-row").children.length = 0;
   Game.Arena.gainXp(5000);
   if (!Game.Arena.paused) throw new Error("game should pause on level-up");
   if (elements.get("card-overlay").style.display !== "flex") throw new Error("card overlay not shown");

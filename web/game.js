@@ -185,6 +185,65 @@
       ".LLL..LLL..",
       ".FF....FF..",
     ],
+    spider: [
+      "..L.....L..",
+      ".L.L...L.L.",
+      ".L..LLL..L.",
+      "L..BBBBB..L",
+      "...BSBSB...",
+      "..BBBBBBB..",
+      ".L.BBBBB.L.",
+      "L..BBBBB..L",
+      ".L..LLL..L.",
+      ".L.L...L.L.",
+      "..L.....L..",
+    ],
+    hound: [
+      "HH............",
+      ".HHH..........",
+      ".HEH..........",
+      "..BBBBB.......",
+      ".BBBBBBBB.....",
+      ".BBBBBBBBB....",
+      ".BB.BB.BB.....",
+      ".FF.FF.FF.....",
+    ],
+    shade: [
+      "...SSSS...",
+      "..SSSSSS..",
+      "..SESSES..",
+      "..SSMMSS..",
+      ".SSSSSSSS.",
+      ".SSSSSSSS.",
+      ".SSSSSSSS.",
+      ".S.SS.SS..",
+      ".S..S..S..",
+    ],
+    golem: [
+      "..BBBBBB..",
+      "..BSBBSS..",
+      "..BBBBBB..",
+      ".BBBBBBBB.",
+      "BB.BBBB.BB",
+      "BB.BBBB.BB",
+      "...BBBB...",
+      "...B..B...",
+      "..BB..BB..",
+    ],
+    gunner: [
+      "..HHHHHH..",
+      ".HHHHHHHH.",
+      "..SSSSSS..",
+      "..SESSES..",
+      "..SSMMSS..",
+      "...SSSS...",
+      "..BBBBBB.R",
+      ".SBBBBBBRR",
+      ".SBBBBBB.R",
+      "..BBBBBB..",
+      "..LL..LL..",
+      "..FF..FF..",
+    ],
     wizard: [
       "...KKKK....",
       "..KKKKKK...",
@@ -224,7 +283,7 @@
   }
 
   function Forge_drawHumanoid(c, opts) {
-    const rows = opts.hunched ? PIX.hunched : PIX.humanoid;
+    const rows = opts.pix ? PIX[opts.pix] : (opts.hunched ? PIX.hunched : PIX.humanoid);
     const pal = Object.assign({
       H: opts.hair || "#1b1b23", S: opts.skin || "#c99e76", E: "#14141a",
       M: opts.mouth || "#7c4a3a", B: opts.cloth || "#274a43", L: opts.legs || "#232833",
@@ -329,10 +388,22 @@
       E_Outlaw_Preacher: { kind: "humanoid", cloth: "#14141a", skin: "#c99e76", hat: "#e8e2d2" },
       E_Cog_Elephant_WarEngine: { kind: "brute", cloth: "#4a4a55", skin: "#7a7a88", horns: "#9a8a4a" },
       E_White_Sun_Inquisitor: { kind: "humanoid", cloth: "#d8d2c4", skin: "#b89a7a", hat: "#e8c34a" },
+      E_Aswang_Spinner: { pix: "spider", cloth: "#241a20", skin: "#c8d84a" },
+      E_Sigbin_Dasher: { pix: "hound", cloth: "#3a2f22", skin: "#9a8a6a" },
+      E_Ungo_Shade: { pix: "shade", cloth: "#141420", skin: "#7a8aa0" },
+      E_Mananggal_Seeker: { pix: "floater", cloth: "#5a3a4a", skin: "#d8c0c0" },
+      E_Tikbalang_Outrider: { pix: "hound", cloth: "#4a1f14", skin: "#8a3a2a" },
+      E_Cog_Hound_Mk2: { pix: "hound", cloth: "#4a4a55", skin: "#8a8a96" },
+      E_Kapre_Bruteling: { pix: "brute", cloth: "#2a3a1f", skin: "#6a7a4a" },
+      E_Steam_Gunner: { pix: "gunner", cloth: "#4a4038", skin: "#c8a67c" },
+      E_Clockwork_Golem: { pix: "golem", cloth: "#5a5648", skin: "#a89a5a" },
+      E_Void_Wraith: { pix: "shade", cloth: "#1f1430", skin: "#a86ad8" },
     };
     for (const [name, def] of Object.entries(defs)) {
-      const c = makeCanvas(def.kind === "brute" ? 44 : 34, def.kind === "brute" ? 42 : 44);
+      const size = ({ brute: [44, 42], spider: [40, 40], hound: [40, 34], golem: [44, 42] })[def.pix] || [34, 44];
+      const c = makeCanvas(size[0], size[1]);
       Forge_drawHumanoid(c, {
+        pix: def.pix,
         hunched: def.kind === "hunched",
         cloth: def.cloth, skin: def.skin, hair: def.hair || def.cloth,
         horns: def.horns, hat: def.hat, staff: def.staff, accent: def.accent,
@@ -550,6 +621,8 @@
     xp: 0,
     xpNeed: 60,
     kills: 0,
+    jobId: "",
+    startingSkill: "",
     skills: [],
     buffs: { lifesteal: 0, thorns: 0, speed: 0, crit: 0, critDmg: 0, mitigation: 0, cdr: 0 },
 
@@ -562,7 +635,8 @@
       this.xp = 0;
       this.xpNeed = 60;
       this.kills = 0;
-      this.skills = DataCache.skills.length ? [DataCache.skills[0].Name] : [];
+      this.skills = (this.startingSkill ? [this.startingSkill]
+        : DataCache.skills.length ? [DataCache.skills[0].Name] : []).filter(Boolean);
       this.buffs = { lifesteal: 0, thorns: 0, speed: 0, crit: 0, critDmg: 0, mitigation: 0, cdr: 0 };
     },
 
@@ -572,6 +646,7 @@
         localStorage.setItem(this.SAVE_KEY, JSON.stringify({
           stage: this.stage, wavesCleared: this.wavesCleared, level: this.level,
           xp: this.xp, xpNeed: this.xpNeed, kills: this.kills,
+          jobId: this.jobId, startingSkill: this.startingSkill,
           skills: this.skills, buffs: this.buffs,
           state: {
             characterName: State.characterName, stats: State.stats,
@@ -598,6 +673,8 @@
         this.xp = Number(p.xp) || 0;
         this.xpNeed = Number(p.xpNeed) || 60;
         this.kills = Number(p.kills) || 0;
+        this.jobId = String(p.jobId || "");
+        this.startingSkill = String(p.startingSkill || "");
         this.skills = Array.isArray(p.skills) ? p.skills : [];
         this.buffs = Object.assign({ lifesteal: 0, thorns: 0, speed: 0, crit: 0, critDmg: 0, mitigation: 0, cdr: 0 }, p.buffs || {});
         if (p.state && typeof p.state === "object") {
@@ -725,6 +802,27 @@
     return SKILL_DEFS[clamp(idx, 0, SKILL_DEFS.length - 1)];
   }
 
+  const JOBS = [
+    { id: "swordman", name: "SWORDSMAN", weapon: "W_Phil_Kampilan_RiverDatu", skill: 0,
+      preset: { Might: 8, Agility: 4, Resolve: 4 },
+      flavor: "SWORDSMAN — Kampilan ng mandirigma. Steady blade, heavy arms. Press the tide." },
+    { id: "mage", name: "MAGE", weapon: "WPN_OCC_AlchemicalCenser", skill: 1,
+      preset: { Spirit: 8, Resolve: 4, Agility: 4 },
+      flavor: "MAGE — Alabok at asemblea. Curse them all, let the spirits feast." },
+    { id: "archer", name: "ARCHER", weapon: "W_VN_CoLoa_Crossbow", skill: 3,
+      preset: { Agility: 8, Spirit: 4, Might: 4 },
+      flavor: "ARCHER — Co Loa crossbow. Bolts rain from a safe distance." },
+    { id: "priest", name: "PRIEST", weapon: "W_ID_Keris_WovenFate", skill: 4,
+      preset: { Spirit: 6, Resolve: 6, Agility: 4 },
+      flavor: "PRIEST — Anito totem guards and heals you. The spirits walk with you." },
+    { id: "gunslinger", name: "GUNSLINGER", weapon: "W_US_Peacemaker_Widowmaker", skill: 5,
+      preset: { Agility: 8, Might: 4, Resolve: 4 },
+      flavor: "GUNSLINGER — Frontier iron. Six shots, six spirits." },
+    { id: "brawler", name: "BRAWLER", weapon: "WPN_SEA_KardChuekWraps", skill: 2,
+      preset: { Might: 6, Resolve: 6, Agility: 4 },
+      flavor: "BRAWLER — Kard Chuek hemp wraps. Muay Boran knees break the line." },
+  ];
+
   function finalBossRow() {
     return { Name: "FINAL_JUAN_BUNGO", DisplayName: "Juan Bungo, the Antichrist" };
   }
@@ -820,10 +918,10 @@
 
     wavePool() {
       const act = this.theme();
-      if (act === "act1") return ["E_Aswang_Stalker", "E_Mambabarang_Hexer", "E_Penanggalan_Hoverer", "E_Leyak_Swallower"];
-      if (act === "act2") return ["E_Krasue_Glutton", "E_Ma_Da_Drowner", "E_Naga_Sentinel", "E_Cog_Templar_Vanguard", "E_Steam_Adept"];
-      if (act === "act3") return ["E_Outlaw_Preacher", "E_Cog_Elephant_WarEngine", "E_White_Sun_Inquisitor", "E_Naga_Sentinel", "E_Penanggalan_Hoverer"];
-      return ["E_Aswang_Stalker", "E_Cog_Templar_Vanguard", "E_Naga_Sentinel", "E_White_Sun_Inquisitor", "E_Cog_Elephant_WarEngine"];
+      if (act === "act1") return ["E_Aswang_Stalker", "E_Mambabarang_Hexer", "E_Penanggalan_Hoverer", "E_Leyak_Swallower", "E_Sigbin_Dasher", "E_Aswang_Spinner", "E_Ungo_Shade"];
+      if (act === "act2") return ["E_Krasue_Glutton", "E_Ma_Da_Drowner", "E_Naga_Sentinel", "E_Cog_Templar_Vanguard", "E_Steam_Adept", "E_Tikbalang_Outrider", "E_Cog_Hound_Mk2", "E_Steam_Gunner", "E_Mananggal_Seeker"];
+      if (act === "act3") return ["E_Outlaw_Preacher", "E_Cog_Elephant_WarEngine", "E_White_Sun_Inquisitor", "E_Naga_Sentinel", "E_Penanggalan_Hoverer", "E_Kapre_Bruteling", "E_Clockwork_Golem", "E_Void_Wraith", "E_Steam_Gunner"];
+      return ["E_Aswang_Stalker", "E_Cog_Templar_Vanguard", "E_Naga_Sentinel", "E_White_Sun_Inquisitor", "E_Clockwork_Golem", "E_Void_Wraith", "E_Cog_Elephant_WarEngine"];
     },
 
     spawnEnemy(rowRef, isBoss) {
@@ -839,8 +937,8 @@
       hp = Math.max(18, Math.round(hp * scale));
       let sprite = (Forge.sprites.bosses || {})[row.Name] || (Forge.sprites.enemies || {})[row.Name] || Forge.sprites.player;
       const name = String(row.Name);
-      const ranged = /Hexer|Penanggalan|Adept|Inquisitor/.test(name) || !!isBoss;
-      const flying = /Penanggalan|Leyak|Krasue/.test(name);
+      const ranged = /Hexer|Penanggalan|Adept|Inquisitor|Gunner/.test(name) || !!isBoss;
+      const flying = /Penanggalan|Leyak|Krasue|Mananggal|Wraith/.test(name);
       const edge = Math.random() < 0.5;
       const enemy = {
         row, name: row.DisplayName || row.Name,
@@ -1016,6 +1114,25 @@
         bar.appendChild(btn);
         this.hotbarButtons.push(btn);
       });
+    },
+
+    autoAttack() {
+      if (this.normalCd > 0 || !this.running || this.paused) return;
+      const wpn = State.primaryWeaponRow();
+      if (!wpn) return;
+      const ranged = /Crossbow|Firearm|Alchemical|Bow|Rifle|Flask|Repeating/i.test(Data.weaponTag(wpn));
+      const range = ranged ? 430 : 115;
+      let best = null;
+      let bestD = Infinity;
+      for (const e of this.enemies) {
+        if (e.herald) continue;
+        const dd = dist(this.player.x, this.player.y, e.x, e.y);
+        if (dd < range && dd < bestD) { best = e; bestD = dd; }
+      }
+      if (!best) return;
+      this.aimX = best.x;
+      this.aimY = best.y - 10;
+      this.playerAttack(false);
     },
 
     playerAttack(heavy) {
@@ -1326,6 +1443,7 @@
         if (n.life <= 0) this.numbers.splice(i, 1);
       }
       for (const e of this.enemies.slice()) this.updateEnemy(e, dt);
+      this.autoAttack();
       if (this.betweenWaves && !this.paused && this.running) {
         this.waveDelay -= dt;
         if (this.waveDelay <= 0) this.spawnWave();
@@ -1715,9 +1833,12 @@
       ? "PURE LINEAGE \u2014 stat cap 80, +20% threshold potency"
       : "HYBRID PATH \u2014 stat cap 65, holstered weapon [Q] unlocked");
     const lineageBox = el("shrine-lineages");
-    if (lineageBox && !lineageBox.dataset && lineageBox.getAttribute) { /* noop for compat */ }
     for (const btn of (lineageBox ? Array.from(lineageBox.children) : [])) {
       btn.className = "lineage-btn" + (State.selectedJobNodes.includes(btn.dataset.name) ? " selected" : "");
+    }
+    const jobBox = el("shrine-jobs");
+    for (const btn of (jobBox ? Array.from(jobBox.children) : [])) {
+      btn.className = "job-btn" + (btn.dataset.job === Run.jobId ? " selected" : "");
     }
     updateShrineSelection();
   }
@@ -1743,6 +1864,28 @@
       statRow(statsBox, "Agility", "AGI");
       statRow(statsBox, "Spirit", "SPI");
       statRow(statsBox, "Resolve", "RES");
+    }
+    const jobBox = el("shrine-jobs");
+    if (jobBox && !jobBox.built) {
+      jobBox.built = true;
+      for (const job of JOBS) {
+        const btn = document.createElement("button");
+        btn.className = "job-btn";
+        btn.textContent = job.name;
+        btn.dataset.job = job.id;
+        btn.onclick = () => {
+          Run.jobId = job.id;
+          Run.startingSkill = (DataCache.skills[job.skill] || {}).Name || "";
+          State.primaryWeaponId = job.weapon;
+          for (const key of State.STAT_KEYS) State.stats[key] = State.BASE_STAT;
+          for (const [key, delta] of Object.entries(job.preset)) State.stats[key] = State.BASE_STAT + delta;
+          State.unspentPoints = State.STAT_POINT_BUDGET
+            - Object.values(job.preset).reduce((sum, v) => sum + v, 0);
+          guideSay(job.flavor, "calm");
+          refreshShrine();
+        };
+        jobBox.appendChild(btn);
+      }
     }
     const lineageBox = el("shrine-lineages");
     if (lineageBox && !lineageBox.built) {

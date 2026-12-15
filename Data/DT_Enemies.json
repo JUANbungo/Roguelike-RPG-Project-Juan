@@ -208,5 +208,165 @@
     "CorruptedHybridEffect": "At White Heat the boiler drinks Anito ghosts for fuel: each turn above 85 Steam Heat, he vents a 2-tile fear shockwave that Curses and staggers.",
     "DrawbackOrCost": "Exploit: Soak him, then force Steam Heat past 70; the shorted vents lock his Overdrive. 8-frame sprite anim notes: Idle f8 piston-breath @16fps; March f8 (steam puff f4/f8); GreatmaceSwing f8 (impact shatter-frame f6); OverwatchVolley f8 (muzzle flash f3); VentRelease f8 (white heat glow ramps f1-f8); GhostVent f8 (wailing spirits f2-f5); HitReact f4 (sparks on armor); Death f8 (kneels, boiler burst f7, core clatters to ground f8).",
     "LoreFlavor": "He drowned three islands for coal and slept better for it."
+  },
+  {
+    "Name": "E_Aswang_Spinner",
+    "DisplayName": "Aswang Spinner",
+    "CountryOrFaction": "Philippines",
+    "Category": "Enemy",
+    "NativeWeaponTag": {
+      "TagName": "Weapon.Type.SEA.Blade.Kris"
+    },
+    "PrimaryStat": "AGI",
+    "ScalingFormula": "HP = 55 + Wave * 9; Damage = 6 + Scaled(AGI) * 0.45",
+    "StatThresholdReq": "",
+    "ThresholdBonusEffect": "",
+    "CorruptedHybridEffect": "",
+    "DrawbackOrCost": "",
+    "LoreFlavor": "A broodmother spider that spits web and hunger in equal measure."
+  },
+  {
+    "Name": "E_Sigbin_Dasher",
+    "DisplayName": "Sigbin Dasher",
+    "CountryOrFaction": "Philippines",
+    "Category": "Enemy",
+    "NativeWeaponTag": {
+      "TagName": "Weapon.Type.SEA.Fist.KardChuek"
+    },
+    "PrimaryStat": "AGI",
+    "ScalingFormula": "HP = 60 + Wave * 9; Damage = 7 + Scaled(AGI) * 0.55",
+    "StatThresholdReq": "",
+    "ThresholdBonusEffect": "",
+    "CorruptedHybridEffect": "",
+    "DrawbackOrCost": "",
+    "LoreFlavor": "It walks backward with its head between its legs to see behind time."
+  },
+  {
+    "Name": "E_Ungo_Shade",
+    "DisplayName": "Ungo Shade",
+    "CountryOrFaction": "Philippines",
+    "Category": "Enemy",
+    "NativeWeaponTag": {
+      "TagName": "Weapon.Type.Occidental.Firearm.Flintlock"
+    },
+    "PrimaryStat": "SPI",
+    "ScalingFormula": "HP = 50 + Wave * 10; Damage = 6 + Scaled(SPI) * 0.6",
+    "StatThresholdReq": "",
+    "ThresholdBonusEffect": "",
+    "CorruptedHybridEffect": "",
+    "DrawbackOrCost": "",
+    "LoreFlavor": "A shadow peeled off a balete tree, still wearing the shape of a man."
+  },
+  {
+    "Name": "E_Mananggal_Seeker",
+    "DisplayName": "Mananggal Seeker",
+    "CountryOrFaction": "Philippines",
+    "Category": "Enemy",
+    "NativeWeaponTag": {
+      "TagName": "Weapon.Type.SEA.Blade.Keris"
+    },
+    "PrimaryStat": "SPI",
+    "ScalingFormula": "HP = 65 + Wave * 10; Damage = 6 + Scaled(SPI) * 0.5",
+    "StatThresholdReq": "",
+    "ThresholdBonusEffect": "",
+    "CorruptedHybridEffect": "",
+    "DrawbackOrCost": "",
+    "LoreFlavor": "A severed flyer that hunts by scent of blood from the upper air."
+  },
+  {
+    "Name": "E_Tikbalang_Outrider",
+    "DisplayName": "Tikbalang Outrider",
+    "CountryOrFaction": "Philippines",
+    "Category": "Enemy",
+    "NativeWeaponTag": {
+      "TagName": "Weapon.Type.SEA.Polearm.Spear"
+    },
+    "PrimaryStat": "STR",
+    "ScalingFormula": "HP = 85 + Wave * 11; Damage = 8 + Scaled(STR) * 0.5",
+    "StatThresholdReq": "",
+    "ThresholdBonusEffect": "",
+    "CorruptedHybridEffect": "",
+    "DrawbackOrCost": "",
+    "LoreFlavor": "A horse-headed knight of the mountain passes, hooves sparking on stone."
+  },
+  {
+    "Name": "E_Cog_Hound_Mk2",
+    "DisplayName": "Cog-Hound Mk. II",
+    "CountryOrFaction": "Europe",
+    "Category": "Enemy",
+    "NativeWeaponTag": {
+      "TagName": "Weapon.Type.Occidental.Clockwork.Hammer"
+    },
+    "PrimaryStat": "RES",
+    "ScalingFormula": "HP = 80 + Wave * 12; Damage = 8 + Scaled(RES) * 0.45",
+    "StatThresholdReq": "",
+    "ThresholdBonusEffect": "",
+    "CorruptedHybridEffect": "",
+    "DrawbackOrCost": "",
+    "LoreFlavor": "Brass fangs, boiler heart. The League's answer to jungle ghosts."
+  },
+  {
+    "Name": "E_Steam_Gunner",
+    "DisplayName": "Steam Gunner",
+    "CountryOrFaction": "America",
+    "Category": "Enemy",
+    "NativeWeaponTag": {
+      "TagName": "Weapon.Type.Occidental.Firearm.Revolver"
+    },
+    "PrimaryStat": "AGI",
+    "ScalingFormula": "HP = 70 + Wave * 10; Damage = 7 + Scaled(AGI) * 0.6",
+    "StatThresholdReq": "",
+    "ThresholdBonusEffect": "",
+    "CorruptedHybridEffect": "",
+    "DrawbackOrCost": "",
+    "LoreFlavor": "A frontier marksman whose rifle never cools and never misses twice."
+  },
+  {
+    "Name": "E_Kapre_Bruteling",
+    "DisplayName": "Kapre Bruteling",
+    "CountryOrFaction": "Philippines",
+    "Category": "Enemy",
+    "NativeWeaponTag": {
+      "TagName": "Weapon.Type.Occidental.Greatsword.TwoHand"
+    },
+    "PrimaryStat": "STR",
+    "ScalingFormula": "HP = 110 + Wave * 13; Damage = 9 + Scaled(STR) * 0.55",
+    "StatThresholdReq": "",
+    "ThresholdBonusEffect": "",
+    "CorruptedHybridEffect": "",
+    "DrawbackOrCost": "",
+    "LoreFlavor": "A tobacco-clouded giant that snaps saplings like matchsticks."
+  },
+  {
+    "Name": "E_Clockwork_Golem",
+    "DisplayName": "Clockwork Golem",
+    "CountryOrFaction": "Europe",
+    "Category": "Enemy",
+    "NativeWeaponTag": {
+      "TagName": "Weapon.Type.Occidental.Clockwork.Hammer"
+    },
+    "PrimaryStat": "RES",
+    "ScalingFormula": "HP = 130 + Wave * 14; Damage = 10 + Scaled(RES) * 0.5",
+    "StatThresholdReq": "",
+    "ThresholdBonusEffect": "",
+    "CorruptedHybridEffect": "",
+    "DrawbackOrCost": "",
+    "LoreFlavor": "Fortress masonry taught to walk, wound tight with aether mainsprings."
+  },
+  {
+    "Name": "E_Void_Wraith",
+    "DisplayName": "Void Wraith",
+    "CountryOrFaction": "Europe",
+    "Category": "Enemy",
+    "NativeWeaponTag": {
+      "TagName": "Weapon.Type.Occidental.Alchemical.Censer"
+    },
+    "PrimaryStat": "SPI",
+    "ScalingFormula": "HP = 75 + Wave * 11; Damage = 7 + Scaled(SPI) * 0.65",
+    "StatThresholdReq": "",
+    "ThresholdBonusEffect": "",
+    "CorruptedHybridEffect": "",
+    "DrawbackOrCost": "",
+    "LoreFlavor": "What remains of a harvested spirit, pressed into League service."
   }
 ]
