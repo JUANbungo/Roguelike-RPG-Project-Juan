@@ -36,7 +36,7 @@ TEMPLATE = """<!DOCTYPE html>
 * { box-sizing:border-box; margin:0; padding:0; }
 body { background:var(--obsidian); color:#ECE6D9; font-family:'Courier New',monospace;
   display:flex; align-items:center; justify-content:center; min-height:100vh; }
-#game-root { width:min(96vw, 980px); }
+#game-root { width:min(97vw, 1190px); }
 .screen { display:none; flex-direction:column; gap:14px; padding:24px;
   border:1px solid #2a2f3d; background:#151824; border-radius:6px; }
 h1 { color:var(--jade); font-size:30px; letter-spacing:3px; text-align:center; }
@@ -66,6 +66,21 @@ h2 { color:var(--amber); font-size:16px; letter-spacing:2px; }
 .job-btn.selected { border-color:var(--jade); color:var(--jade); background:#1f2536; }
 .job-btn:hover { border-color:var(--amber); }
 .step-label { color:#6d7482; font-size:10px; letter-spacing:2px; }
+.look-group { display:flex; gap:6px; flex-wrap:wrap; }
+.look-btn { padding:6px 12px; background:#1c2130; color:#ECE6D9; border:1px solid #3a4152;
+  cursor:pointer; font-family:inherit; font-size:11px; letter-spacing:1px; min-width:34px; }
+.look-btn.selected { border-color:var(--jade); color:var(--jade); background:#1f2536; }
+.look-btn:hover { border-color:var(--amber); }
+#shop { display:none; position:fixed; top:50%; left:50%; transform:translate(-50%,-50%);
+  z-index:60; flex-direction:column; align-items:center; width:min(92%, 560px);
+  background:#141826; border:2px solid var(--amber); padding:20px; }
+#shop h2 { margin:0 0 6px; color:var(--amber); }
+#shop-gold { color:#f4d06f; font-size:14px; letter-spacing:1px; margin-bottom:10px; }
+#shop-items { display:grid; grid-template-columns:1fr 1fr; gap:8px; width:100%; }
+.shop-item { white-space:pre-line; text-align:left; padding:10px; background:#1c2130; color:#ECE6D9;
+  border:1px solid #3a4152; cursor:pointer; font-family:inherit; font-size:11px; line-height:1.4; }
+.shop-item:hover:not(:disabled) { border-color:var(--jade); }
+.shop-item:disabled { opacity:0.4; cursor:not-allowed; }
 select, input[type=text] { background:#1c2130; color:#ECE6D9; border:1px solid #3a4152;
   padding:6px; font-family:inherit; width:100%; font-size:12px; }
 .affinity { color:var(--amber); font-size:12px; min-height:16px; }
@@ -147,13 +162,14 @@ select, input[type=text] { background:#1c2130; color:#ECE6D9; border:1px solid #
   <div id="menu" class="screen">
     <h1>TIDES OF IRON &amp; SPIRIT</h1>
     <div class="subtitle">A dark-gothic 8-bit 2.5D action-roguelike RPG of Southeast Asian spirits vs the Ironclad League</div>
-    <button id="menu-new" class="menu-btn">NEW RUN</button>
+    <button id="menu-new" class="menu-btn">&#9876; CREATE CHARACTER</button>
     <button id="menu-continue" class="menu-btn">CONTINUE</button>
     <button id="menu-story" class="menu-btn">THE PROPHECY</button>
     <div class="hint">WASD move &middot; LMB normal attack &middot; RMB heavy attack<br>
       Q weapon swap &middot; 1&ndash;6 skill hotbar &middot; Shift dodge &middot; Chain Soaked &rarr; Lightning = COMBO!<br>
       Survive 10 waves per stage &middot; 13 stages &middot; pick a blessing card every level-up</div>
     <div class="credits">Created &amp; Directed by John Albert Datu</div>
+    <div class="hint" style="opacity:0.55; font-size:10px;">v2.7 &mdash; THE TIDE DEEPENS &middot; 32-BIT FORGE BUILD</div>
   </div>
 
   <div id="shrine" class="screen">
@@ -170,9 +186,23 @@ select, input[type=text] { background:#1c2130; color:#ECE6D9; border:1px solid #
       <div id="shrine-budget" class="affinity"></div>
       <div id="shrine-path" class="path"></div>
     </div>
+    <div class="panel">
+      <div class="step-label">STEP 3 &mdash; YOUR LOOK (hair &middot; eyes &middot; costume)</div>
+      <div style="display:flex; gap:16px; align-items:flex-start; margin-top:8px; flex-wrap:wrap;">
+        <canvas id="look-preview" width="80" height="96" style="width:80px; height:96px; image-rendering:pixelated; border:1px solid #2b3247; background:#141826;"></canvas>
+        <div style="flex:1; min-width:260px;">
+          <div style="font-size:11px; color:#9aa0ad; margin-bottom:4px;">HAIRSTYLE</div>
+          <div id="look-hair" class="look-group"></div>
+          <div style="font-size:11px; color:#9aa0ad; margin:8px 0 4px;">EYE COLOR</div>
+          <div id="look-eyes" class="look-group"></div>
+          <div style="font-size:11px; color:#9aa0ad; margin:8px 0 4px;">COSTUME</div>
+          <div id="look-costume" class="look-group"></div>
+        </div>
+      </div>
+    </div>
     <div class="shrine-grid">
       <div class="panel">
-        <div class="step-label">STEP 3 &mdash; LINEAGE (oath of blood)</div>
+        <div class="step-label">STEP 4 &mdash; LINEAGE (oath of blood)</div>
         <div id="shrine-lineages" style="margin-top:6px;"></div>
       </div>
       <div class="panel">
@@ -193,7 +223,7 @@ select, input[type=text] { background:#1c2130; color:#ECE6D9; border:1px solid #
 
   <div id="arena" class="screen">
     <div id="arena-wrap">
-      <canvas id="arena-canvas" width="960" height="540"></canvas>
+      <canvas id="arena-canvas" width="1120" height="560"></canvas>
       <div id="hud">
         <div id="room-label"></div>
         <div id="wave-label"></div>
@@ -210,6 +240,13 @@ select, input[type=text] { background:#1c2130; color:#ECE6D9; border:1px solid #
     <div id="guide-box">
       <div id="guide-portrait">&#129497;</div>
       <div id="guide-text"></div>
+    </div>
+    <div id="shop">
+      <h2>THE WANDERING TIDE SHOP</h2>
+      <div id="shop-gold"></div>
+      <div id="shop-items"></div>
+      <div class="hint" style="margin-top:8px;">The tide opens its stalls only after a stage boss falls. Spend well, wanderer.</div>
+      <button id="shop-close" class="stat-btn" style="width:auto; padding:6px 14px; margin-top:10px;">CONTINUE TO NEXT STAGE &raquo;</button>
     </div>
   </div>
 

@@ -30,7 +30,7 @@ function fakeElement(id) {
     getContext() {
       return new Proxy({}, { get: () => () => {}, set: () => true });
     },
-    getBoundingClientRect() { return { left: 0, top: 0, width: 960, height: 540 }; },
+    getBoundingClientRect() { return { left: 0, top: 0, width: 1120, height: 560 }; },
   };
 }
 
@@ -147,8 +147,27 @@ step("job selection sets weapon, skill, stat preset", () => {
   if (TIDES.State.primaryWeaponId !== "W_Phil_Kampilan_RiverDatu") throw new Error("swordman weapon not set");
   jobs[2].onclick();
   if (TIDES.State.primaryWeaponId !== "W_VN_CoLoa_Crossbow") throw new Error("archer weapon not set");
-  if (TIDES.State.unspentPoints !== 24) throw new Error(`expected 24 free points, got ${TIDES.State.unspentPoints}`);
+  if (TIDES.State.unspentPoints !== 10) throw new Error(`expected 10 free points, got ${TIDES.State.unspentPoints}`);
   if (!elements.get("shrine-jobs").children[2].className.includes("selected")) throw new Error("archer not marked selected");
+});
+
+step("appearance: hair/eyes/costume buttons re-forge player sprite", () => {
+  const hairs = elements.get("look-hair").children;
+  if (hairs.length !== 4) throw new Error(`expected 4 hair buttons, got ${hairs.length}`);
+  hairs[2].onclick();
+  if (Game.Run.appearance.hair !== "mohawk") throw new Error("hair not set");
+  if (!elements.get("look-preview")._canvasDrawn && elements.get("look-preview").width !== 80) {
+    throw new Error("look preview not sized");
+  }
+  const eyes = elements.get("look-eyes").children;
+  if (eyes.length !== 4) throw new Error(`expected 4 eye buttons, got ${eyes.length}`);
+  eyes[1].onclick();
+  if (Game.Run.appearance.eye !== "#e8922d") throw new Error("eye color not set");
+  const costumes = elements.get("look-costume").children;
+  if (costumes.length !== 4) throw new Error(`expected 4 costume buttons, got ${costumes.length}`);
+  costumes[1].onclick();
+  if (Game.Run.appearance.costume !== "mandirigma") throw new Error("costume not set");
+  if (!Game.Forge.sprites.player) throw new Error("player sprite not re-forged");
 });
 
 step("commit shrine -> arena opens + job skill equipped", () => {
@@ -191,11 +210,60 @@ step("combo: Soaked + Lightning > raw", () => {
   if (enemy.statuses.Soaked) throw new Error("Soaked should be consumed");
 });
 
-step("kill enemy grants xp", () => {
+step("kill enemy grants xp + gold", () => {
   const before = Game.Run.kills;
+  const goldBefore = Game.Run.gold;
   const enemy = Game.Arena.spawnEnemy("E_Aswang_Stalker", false);
   Game.Arena.hitEnemy(enemy, 999999, "Physical");
   if (Game.Run.kills !== before + 1) throw new Error("kill not counted");
+  if (!(Game.Run.gold > goldBefore)) throw new Error("gold not granted on kill");
+});
+
+step("damage cap prevents one-hit deaths", () => {
+  const hpBefore = Game.Arena.player.hp;
+  Game.Arena.player.iframes = 0;
+  Game.Arena.damagePlayer(99999, false);
+  const loss = hpBefore - Game.Arena.player.hp;
+  if (loss > Game.Arena.player.maxHp * 0.2) {
+    throw new Error(`non-boss hit took ${Math.round(loss)} of ${Math.round(Game.Arena.player.maxHp)} maxHp`);
+  }
+});
+
+step("telegraph: enemy windup stores dodgeable line", () => {
+  const foe = Game.Arena.spawnEnemy("E_Aswang_Stalker", false);
+  foe.cd = 0;
+  foe.windup = 0;
+  foe.telegraph = null;
+  Game.Arena.player.x = foe.x + 100;
+  Game.Arena.player.y = foe.y;
+  for (let i = 0; i < 3; i += 1) Game.Arena.update(1 / 60);
+  if (!foe.telegraph || typeof foe.telegraph.angle !== "number") throw new Error("telegraph line not created");
+  if (!(foe.telegraph.width > 0)) throw new Error("telegraph width missing");
+  Game.Arena.enemies = [];
+});
+
+step("mini-boss spawns on wave 5", () => {
+  Game.Arena.enemies = [];
+  Game.Arena.wave = 4;
+  Game.Arena.spawnWave();
+  const mini = Game.Arena.enemies.find((e) => e.isMini);
+  if (!mini) throw new Error(`wave 5 has no mini-boss (${Game.Arena.enemies.length} enemies)`);
+  if (!(mini.scale > 1)) throw new Error("mini-boss not scaled up");
+  Game.Arena.enemies = [];
+});
+
+step("shop: stageClear shows shop, buying costs gold", () => {
+  Game.Arena.enemies = [];
+  Game.Run.stage = 3;
+  Game.Run.gold = 500;
+  Game.Arena.stageClear();
+  if (elements.get("shop").style.display !== "flex") throw new Error("shop not shown after boss clear");
+  const item = elements.get("shop-items").children[0];
+  if (item.disabled) throw new Error("shop item disabled with 500 gold");
+  item.onclick();
+  if (!(Game.Run.gold < 500)) throw new Error("gold not deducted on purchase");
+  elements.get("shop-close").onclick();
+  if (elements.get("shop").style.display !== "none") throw new Error("shop did not close");
 });
 
 step("auto attack fires at nearby enemy", () => {

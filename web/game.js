@@ -5,9 +5,12 @@
 "use strict";
 
 (function () {
-  const W = 960;
-  const H = 540;
-  const GROUND_TOP = 316;
+  const W = 1120;
+  const H = 560;
+  const GROUND_TOP = 330;
+  const TELEGRAPH_TIME = 0.55;
+  const MAX_HIT_PCT = 0.18;
+  const MAX_HIT_BOSS_PCT = 0.3;
   const STAGES = 13;
   const WAVES_PER_STAGE = 10;
   const PLAYER_SPEED = 250;
@@ -283,9 +286,9 @@
   }
 
   function Forge_drawHumanoid(c, opts) {
-    const rows = opts.pix ? PIX[opts.pix] : (opts.hunched ? PIX.hunched : PIX.humanoid);
+    const rows = opts.rows || (opts.pix ? PIX[opts.pix] : (opts.hunched ? PIX.hunched : PIX.humanoid));
     const pal = Object.assign({
-      H: opts.hair || "#1b1b23", S: opts.skin || "#c99e76", E: "#14141a",
+      H: opts.hair || "#1b1b23", S: opts.skin || "#c99e76", E: opts.eye || "#14141a",
       M: opts.mouth || "#7c4a3a", B: opts.cloth || "#274a43", L: opts.legs || "#232833",
       F: opts.feet || "#171a22", W: opts.accent || "#e8922d",
     }, opts.palette || {});
@@ -362,8 +365,7 @@
   function forgeSetup() {
     Forge.task("Consulting the Data Tables", () => { DataCache.init(); });
     Forge.task("Forging the Wanderer", () => {
-      Forge.sprites.player = makeCanvas(40, 48);
-      Forge_drawHumanoid(Forge.sprites.player, { cloth: "#274a43", accent: "#27D99B", blade: true, skin: "#c99e76", hair: "#3d2b1f" });
+      Forge.sprites.player = forgePlayer(Run.appearance);
     });
     Forge.task("Summoning the Aswang Horde", () => { Forge.sprites.enemies = forgeEnemies(); });
     Forge.task("Binding the Serpent Kings", () => { Forge.sprites.bosses = forgeBosses(); });
@@ -488,15 +490,41 @@
         ctx.fillStyle = d.sky[0];
       }
       ctx.fillRect(0, 0, W, 220);
+      for (let i = 0; i < 90; i += 1) {
+        const sx = rand(0, W);
+        const sy = rand(0, 140);
+        const b = rand(0.25, 0.9);
+        ctx.fillStyle = "rgba(236,230,217," + b.toFixed(2) + ")";
+        ctx.fillRect(Math.round(sx), Math.round(sy), Math.random() < 0.15 ? 2 : 1, Math.random() < 0.15 ? 2 : 1);
+      }
       ctx.fillStyle = d.moon;
       ctx.beginPath();
       ctx.arc(W - 160, 60, 26, 0, Math.PI * 2);
       ctx.fill();
+      ctx.globalAlpha = 0.18;
+      ctx.beginPath();
+      ctx.arc(W - 160, 60, 36, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
       ctx.fillStyle = d.shape;
+      ctx.globalAlpha = 0.45;
+      for (let i = 0; i < 16; i += 1) {
+        const x = i * 64 + rand(-12, 12);
+        const h = d.kind === "factory" ? rand(80, 180) : rand(50, 130);
+        ctx.fillRect(x, 220 - h, rand(40, 80), h);
+      }
+      ctx.globalAlpha = 1;
       for (let i = 0; i < 14; i += 1) {
         const x = i * 72 + rand(-10, 10);
         const h = d.kind === "factory" ? rand(60, 150) : rand(40, 110);
         ctx.fillRect(x, 220 - h, rand(30, 60), h);
+        if (d.kind === "factory" && Math.random() < 0.6) {
+          ctx.fillStyle = d.moon;
+          ctx.globalAlpha = 0.5;
+          ctx.fillRect(x + rand(6, 18), 220 - h - 6, 4, 6);
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = d.shape;
+        }
       }
       if (d.kind === "sea" || d.kind === "throne") {
         for (let i = 0; i < 8; i += 1) ctx.fillRect(i * 130 + 20, 190, 90, 8);
@@ -621,10 +649,12 @@
     xp: 0,
     xpNeed: 60,
     kills: 0,
+    gold: 0,
     jobId: "",
     startingSkill: "",
+    appearance: { hair: "short", eye: "#27D99B", costume: "bagani" },
     skills: [],
-    buffs: { lifesteal: 0, thorns: 0, speed: 0, crit: 0, critDmg: 0, mitigation: 0, cdr: 0 },
+    buffs: { lifesteal: 0, thorns: 0, speed: 0, crit: 0, critDmg: 0, mitigation: 0, cdr: 0, attack: 0 },
 
     actOf(stage) { return stage <= 4 ? "act1" : stage <= 8 ? "act2" : stage <= 12 ? "act3" : "throne"; },
 
@@ -635,9 +665,10 @@
       this.xp = 0;
       this.xpNeed = 60;
       this.kills = 0;
+      this.gold = 0;
       this.skills = (this.startingSkill ? [this.startingSkill]
         : DataCache.skills.length ? [DataCache.skills[0].Name] : []).filter(Boolean);
-      this.buffs = { lifesteal: 0, thorns: 0, speed: 0, crit: 0, critDmg: 0, mitigation: 0, cdr: 0 };
+      this.buffs = { lifesteal: 0, thorns: 0, speed: 0, crit: 0, critDmg: 0, mitigation: 0, cdr: 0, attack: 0 };
     },
 
     save() {
@@ -645,8 +676,9 @@
       try {
         localStorage.setItem(this.SAVE_KEY, JSON.stringify({
           stage: this.stage, wavesCleared: this.wavesCleared, level: this.level,
-          xp: this.xp, xpNeed: this.xpNeed, kills: this.kills,
+          xp: this.xp, xpNeed: this.xpNeed, kills: this.kills, gold: this.gold,
           jobId: this.jobId, startingSkill: this.startingSkill,
+          appearance: this.appearance,
           skills: this.skills, buffs: this.buffs,
           state: {
             characterName: State.characterName, stats: State.stats,
@@ -673,10 +705,12 @@
         this.xp = Number(p.xp) || 0;
         this.xpNeed = Number(p.xpNeed) || 60;
         this.kills = Number(p.kills) || 0;
+        this.gold = Number(p.gold) || 0;
         this.jobId = String(p.jobId || "");
         this.startingSkill = String(p.startingSkill || "");
+        this.appearance = Object.assign({ hair: "short", eye: "#27D99B", costume: "bagani" }, p.appearance || {});
         this.skills = Array.isArray(p.skills) ? p.skills : [];
-        this.buffs = Object.assign({ lifesteal: 0, thorns: 0, speed: 0, crit: 0, critDmg: 0, mitigation: 0, cdr: 0 }, p.buffs || {});
+        this.buffs = Object.assign({ lifesteal: 0, thorns: 0, speed: 0, crit: 0, critDmg: 0, mitigation: 0, cdr: 0, attack: 0 }, p.buffs || {});
         if (p.state && typeof p.state === "object") {
           State.characterName = String(p.state.characterName || State.characterName);
           for (const k of State.STAT_KEYS) State.stats[k] = Number((p.state.stats || {})[k]) || State.BASE_STAT;
@@ -804,27 +838,75 @@
 
   const JOBS = [
     { id: "swordman", name: "SWORDSMAN", weapon: "W_Phil_Kampilan_RiverDatu", skill: 0,
-      preset: { Might: 8, Agility: 4, Resolve: 4 },
+      preset: { Might: 12, Agility: 10, Resolve: 8 },
       flavor: "SWORDSMAN — Kampilan ng mandirigma. Steady blade, heavy arms. Press the tide." },
     { id: "mage", name: "MAGE", weapon: "WPN_OCC_AlchemicalCenser", skill: 1,
-      preset: { Spirit: 8, Resolve: 4, Agility: 4 },
+      preset: { Spirit: 12, Resolve: 10, Agility: 8 },
       flavor: "MAGE — Alabok at asemblea. Curse them all, let the spirits feast." },
     { id: "archer", name: "ARCHER", weapon: "W_VN_CoLoa_Crossbow", skill: 3,
-      preset: { Agility: 8, Spirit: 4, Might: 4 },
+      preset: { Agility: 12, Spirit: 10, Might: 8 },
       flavor: "ARCHER — Co Loa crossbow. Bolts rain from a safe distance." },
     { id: "priest", name: "PRIEST", weapon: "W_ID_Keris_WovenFate", skill: 4,
-      preset: { Spirit: 6, Resolve: 6, Agility: 4 },
+      preset: { Spirit: 10, Resolve: 12, Agility: 8 },
       flavor: "PRIEST — Anito totem guards and heals you. The spirits walk with you." },
     { id: "gunslinger", name: "GUNSLINGER", weapon: "W_US_Peacemaker_Widowmaker", skill: 5,
-      preset: { Agility: 8, Might: 4, Resolve: 4 },
+      preset: { Agility: 12, Might: 10, Resolve: 8 },
       flavor: "GUNSLINGER — Frontier iron. Six shots, six spirits." },
     { id: "brawler", name: "BRAWLER", weapon: "WPN_SEA_KardChuekWraps", skill: 2,
-      preset: { Might: 6, Resolve: 6, Agility: 4 },
+      preset: { Might: 10, Resolve: 12, Agility: 8 },
       flavor: "BRAWLER — Kard Chuek hemp wraps. Muay Boran knees break the line." },
   ];
 
   function finalBossRow() {
     return { Name: "FINAL_JUAN_BUNGO", DisplayName: "Juan Bungo, the Antichrist" };
+  }
+
+  const COSTUMES = [
+    { id: "bagani", name: "Bagani Weave", cloth: "#274a43", accent: "#27D99B" },
+    { id: "mandirigma", name: "Mandirigma Red", cloth: "#6a2a1f", accent: "#e8922d" },
+    { id: "dalang", name: "Dalang Violet", cloth: "#2a2440", accent: "#b829e3" },
+    { id: "defector", name: "Ironclad Defector", cloth: "#3a4152", accent: "#9fd8fa" },
+  ];
+
+  const LOOK_HAIR = [
+    { id: "short", name: "Short" },
+    { id: "long", name: "Long" },
+    { id: "mohawk", name: "Mohawk" },
+    { id: "bald", name: "Bald" },
+  ];
+
+  const LOOK_EYES = ["#27D99B", "#e8922d", "#b829e3", "#9fd8fa"];
+
+  function applyHair(rows, style) {
+    if (style === "long") {
+      return rows.map((r, i) => (i >= 6 && i <= 8 ? "H" + r.slice(1, 10) + "H" : r));
+    }
+    if (style === "mohawk") {
+      const out = rows.slice();
+      out[0] = ".....H.....";
+      out[1] = "...HHHH....";
+      return out;
+    }
+    if (style === "bald") {
+      const out = rows.slice();
+      out[0] = "...........";
+      out[1] = "..SSSSSS...";
+      return out;
+    }
+    return rows;
+  }
+
+  function forgePlayer(app) {
+    const look = app || {};
+    const costume = COSTUMES.find((o) => o.id === look.costume) || COSTUMES[0];
+    const c = makeCanvas(40, 48);
+    Forge_drawHumanoid(c, {
+      rows: applyHair(PIX.humanoid, look.hair || "short"),
+      cloth: costume.cloth, accent: costume.accent,
+      eye: look.eye || "#27D99B",
+      skin: "#c99e76", hair: "#3d2b1f", blade: true,
+    });
+    return c;
   }
 
   function stageDialogue(stage) {
@@ -858,6 +940,14 @@
     return seg || String(formula || "");
   }
 
+  function lineHit(ex, ey, ang, len, px, py, width) {
+    const dx = px - ex;
+    const dy = py - ey;
+    const proj = dx * Math.cos(ang) + dy * Math.sin(ang);
+    if (proj < 0 || proj > len) return false;
+    return Math.abs(-dx * Math.sin(ang) + dy * Math.cos(ang)) < width;
+  }
+
   const Arena = {
     ctx: null,
     enemies: [],
@@ -866,6 +956,7 @@
     orbs: [],
     numbers: [],
     totems: [],
+    particles: [],
     hotbarCooldowns: [],
     hotbarButtons: [],
     normalCd: 0,
@@ -939,18 +1030,18 @@
       const name = String(row.Name);
       const ranged = /Hexer|Penanggalan|Adept|Inquisitor|Gunner/.test(name) || !!isBoss;
       const flying = /Penanggalan|Leyak|Krasue|Mananggal|Wraith/.test(name);
-      const edge = Math.random() < 0.5;
       const enemy = {
         row, name: row.DisplayName || row.Name,
-        x: edge ? rand(50, 130) : rand(W - 130, W - 50),
+        x: rand(60, W - 60),
         y: rand(GROUND_TOP + 40, H - 50),
         hp, maxHp: hp,
-        dmg: dmg * (isBoss ? 1.6 : 1),
+        dmg: dmg * (isBoss ? 1.1 : 0.6),
         speed: isBoss ? 72 : rand(62, 96),
         ranged, flying, isBoss: !!isBoss,
-        sprite, cd: rand(0.6, 1.6), windup: 0,
+        sprite, cd: rand(0.6, 1.6), windup: 0, telegraph: null,
         statuses: {}, hitT: 0, phase: 1, addCd: 0,
         xp: Math.round((isBoss ? 130 : 9) + this.wave * 2 + this.stage),
+        gold: Math.round((isBoss ? 40 : 2) + this.wave * 0.5 + this.stage),
         bob: rand(0, 6), scale: isBoss ? 1.5 : 1,
       };
       this.enemies.push(enemy);
@@ -977,7 +1068,21 @@
         }
         return;
       }
-      const count = Math.min(8, 2 + Math.floor(this.wave / 2) + Math.floor(this.stage / 3));
+      if (this.wave === 5 && Run.stage < STAGES) {
+        const mini = this.spawnEnemy(pick(this.wavePool()), true);
+        if (mini) {
+          mini.isMini = true;
+          mini.hp = Math.round(mini.hp * 0.55);
+          mini.maxHp = mini.hp;
+          mini.scale = 1.25;
+          mini.xp = Math.round(mini.xp * 1.5);
+          mini.gold = Math.round(mini.gold * 3);
+        }
+        this.bannerText = "MINI BOSS";
+        guideSay("A champion of the tide approaches — watch the red lines!", "warn");
+        return;
+      }
+      const count = Math.min(30, 5 + Math.floor(this.wave * 1.8) + Math.floor(this.stage / 2));
       const pool = this.wavePool();
       for (let i = 0; i < count; i += 1) this.spawnEnemy(pick(pool), false);
     },
@@ -1017,6 +1122,7 @@
       this.orbs = [];
       this.numbers = [];
       this.totems = [];
+      this.particles = [];
       this.hotbarCooldowns = [];
       this.bossPending = false;
       this.paused = false;
@@ -1036,6 +1142,7 @@
       last = 0;
       const canvas = el("arena-canvas");
       if (canvas && canvas.getContext) this.ctx = canvas.getContext("2d");
+      hideShop();
       this.refreshHotbar();
       this.refreshHud();
       showScreen("arena");
@@ -1070,12 +1177,14 @@
       const btn = el("next-room");
       if (btn) btn.style.display = "block";
       guideSay(stageDialogue(Run.stage), "calm");
+      showShop();
       Sfx.play("wave");
     },
 
     advanceStage() {
       const btn = el("next-room");
       if (btn) btn.style.display = "none";
+      hideShop();
       this.enterStage(Run.stage + 1);
     },
 
@@ -1089,7 +1198,8 @@
         hpBar.value = Math.max(0, Math.round(this.player.hp));
       }
       setText("hud-hp-text", "HP " + Math.max(0, Math.round(this.player.hp)) + " / " + Math.round(this.player.maxHp)
-        + "  \u00b7  LV " + Run.level + "  \u00b7  XP " + Run.xp + "/" + Run.xpNeed);
+        + "  \u00b7  LV " + Run.level + "  \u00b7  XP " + Run.xp + "/" + Run.xpNeed
+        + "  \u00b7  GOLD " + (Run.gold || 0));
       const wpn = State.primaryWeaponRow();
       const hol = State.holsteredWeaponRow();
       setText("hud-weapon", (wpn ? wpn.DisplayName : "Bare Fists") + " [" + weaponElement(wpn) + "]"
@@ -1114,6 +1224,18 @@
         bar.appendChild(btn);
         this.hotbarButtons.push(btn);
       });
+    },
+
+    spawnBurst(x, y, color, count, speed) {
+      for (let i = 0; i < (count || 8); i += 1) {
+        const ang = rand(0, Math.PI * 2);
+        const spd = rand(speed * 0.3 || 40, speed || 140);
+        this.particles.push({
+          x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 40,
+          life: rand(0.25, 0.6), max: 0.6, color,
+          size: Math.random() < 0.3 ? 3 : 2,
+        });
+      }
     },
 
     autoAttack() {
@@ -1143,7 +1265,7 @@
       const cdBase = heavy ? HEAVY_COOLDOWN : NORMAL_COOLDOWN;
       const cd = cdBase * Math.max(0.55, 1 - eff().Agility * 0.002);
       if (heavy) this.heavyCd = cd; else this.normalCd = cd;
-      let dmg = Rules.weaponDamage(wpn, eff());
+      let dmg = Rules.weaponDamage(wpn, eff()) * (1 + (Run.buffs.attack || 0));
       if (heavy) dmg *= 1.8;
       const element = weaponElement(wpn);
       const tag = Data.weaponTag(wpn);
@@ -1197,6 +1319,7 @@
       final = Math.max(1, Math.round(final));
       enemy.hp -= final;
       enemy.hitT = 0.15;
+      this.spawnBurst(enemy.x, enemy.y - 14, isCrit ? "#ffd75e" : "#e8e2d2", isCrit ? 10 : 5, 160);
       if (element === "Soaked" || element === "Cursed" || element === "Bleed" || element === "Scorched" || element === "Shocked") {
         Rules.applyStatusWithCombo(enemy.statuses, element, 1);
       }
@@ -1215,7 +1338,9 @@
       if (idx < 0) return;
       this.enemies.splice(idx, 1);
       Run.kills += 1;
+      Run.gold += Math.round((enemy.gold || 3) * (enemy.isBoss ? 1 : 1));
       Sfx.play("die");
+      this.spawnBurst(enemy.x, enemy.y - 14, enemy.isBoss ? "#ffd75e" : "#c84a4a", enemy.isBoss ? 26 : 12, 220);
       this.vfx.push({ x: enemy.x, y: enemy.y - 12, sprite: "curse", life: 0.35, max: 0.35 });
       if (Math.random() < 0.22) this.orbs.push({ x: enemy.x, y: enemy.y, life: 8 });
       this.gainXp(enemy.xp);
@@ -1250,7 +1375,7 @@
       const wpn = State.primaryWeaponRow();
       const compat = Rules.evaluateWeaponCompatibility(def.tag, Data.weaponTag(wpn));
       const d = derive();
-      const dmg = Rules.weaponDamage(wpn, eff()) * def.power * (compat.damage_multiplier || 1);
+      const dmg = Rules.weaponDamage(wpn, eff()) * def.power * (compat.damage_multiplier || 1) * (1 + (Run.buffs.attack || 0));
       this.hotbarCooldowns[slot] = def.cd * (1 + (compat.extra_cooldown || 0)) * (1 - d.cdr);
       Sfx.play("cast");
       const p = this.player;
@@ -1321,11 +1446,12 @@
       Sfx.play("shoot");
     },
 
-    damagePlayer(raw, pierce) {
+    damagePlayer(raw, pierce, boss) {
       const p = this.player;
       if (!this.running || (!pierce && p.iframes > 0)) return;
       const d = derive();
-      let dmg = raw * (pierce ? 1 : 1 - d.mitigation);
+      const cap = p.maxHp * (boss ? MAX_HIT_BOSS_PCT : MAX_HIT_PCT);
+      let dmg = Math.min(raw * (pierce ? 1 : 1 - d.mitigation), cap);
       if (p.shield > 0 && !pierce) {
         const absorbed = Math.min(p.shield, dmg);
         p.shield -= absorbed;
@@ -1399,7 +1525,7 @@
           }
         } else if (!dead) {
           if (dist(pr.x, pr.y, p.x, p.y - 10) < 20) {
-            this.damagePlayer(pr.dmg);
+            this.damagePlayer(pr.dmg, false, pr.boss);
             dead = true;
           }
         }
@@ -1441,6 +1567,14 @@
         n.life -= dt;
         n.y -= 34 * dt;
         if (n.life <= 0) this.numbers.splice(i, 1);
+      }
+      for (let i = this.particles.length - 1; i >= 0; i -= 1) {
+        const pt = this.particles[i];
+        pt.life -= dt;
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        pt.vy += 260 * dt;
+        if (pt.life <= 0) this.particles.splice(i, 1);
       }
       for (const e of this.enemies.slice()) this.updateEnemy(e, dt);
       this.autoAttack();
@@ -1488,7 +1622,8 @@
             e.cd = Math.max(0.8, 2.4 - e.phase * 0.4);
           }
         } else {
-          e.windup = 0.5;
+          e.windup = TELEGRAPH_TIME;
+          e.telegraph = { angle: Math.atan2(p.y - e.y, p.x - e.x), length: 430, width: 26 };
         }
         if (dd > 220) {
           e.x += ((p.x - e.x) / dd) * e.speed * dt;
@@ -1496,27 +1631,28 @@
         }
         return;
       }
-      const aggro = e.isBoss ? 9999 : 560;
+      const aggro = e.isBoss ? 9999 : 760;
       if (dd > aggro) return;
       if (e.windup > 0) {
         e.windup -= dt;
         if (e.windup <= 0) {
+          const tele = e.telegraph || { angle: Math.atan2(p.y - e.y, p.x - e.x), length: 95, width: 26 };
           if (e.ranged && dd < 430) {
-            const ang = Math.atan2(p.y - e.y, p.x - e.x);
             this.projectiles.push({
-              x: e.x, y: e.y - 12, vx: Math.cos(ang) * 300, vy: Math.sin(ang) * 300,
+              x: e.x, y: e.y - 12, vx: Math.cos(tele.angle) * 300, vy: Math.sin(tele.angle) * 300,
               dmg: e.dmg, element: /Hexer|Penanggalan/.test(e.row.Name) ? "Curse" : "Physical",
-              fromPlayer: false, life: 2, color: "#b829e3",
+              fromPlayer: false, life: 2, color: "#b829e3", boss: e.isBoss,
             });
             e.cd = 2.2;
-          } else if (dd < 56) {
-            this.damagePlayer(e.dmg);
+          } else if (lineHit(e.x, e.y - 8, tele.angle, tele.length + 15, p.x, p.y, 30)) {
+            this.damagePlayer(e.dmg, false, e.isBoss);
             const d = derive();
             if (d.thorns > 0) this.hitEnemy(e, d.thorns, "Physical");
             e.cd = 1.1;
           } else {
             e.cd = 0.6;
           }
+          e.telegraph = null;
         }
         return;
       }
@@ -1525,11 +1661,13 @@
         return;
       }
       if (e.ranged && dd < 430 && dd > 120) {
-        e.windup = 0.5;
+        e.windup = TELEGRAPH_TIME;
+        e.telegraph = { angle: Math.atan2(p.y - e.y, p.x - e.x), length: 430, width: 26 };
         return;
       }
-      if (dd < 56) {
-        e.windup = 0.5;
+      if (dd < 120) {
+        e.windup = TELEGRAPH_TIME;
+        e.telegraph = { angle: Math.atan2(p.y - e.y, p.x - e.x), length: 95, width: 26 };
         return;
       }
       const step = e.speed * dt;
@@ -1580,8 +1718,17 @@
         ctx.fill();
       }
       for (const pr of this.projectiles) {
+        ctx.globalAlpha = 0.35;
         ctx.fillStyle = pr.color;
+        ctx.fillRect(Math.round(pr.x - pr.vx * 0.03) - 4, Math.round(pr.y - pr.vy * 0.03) - 4, 8, 8);
+        ctx.globalAlpha = 1;
         ctx.fillRect(Math.round(pr.x) - 3, Math.round(pr.y) - 3, 6, 6);
+      }
+      for (const pt of this.particles) {
+        ctx.globalAlpha = Math.max(0, Math.min(1, pt.life / pt.max));
+        ctx.fillStyle = pt.color;
+        ctx.fillRect(Math.round(pt.x), Math.round(pt.y), pt.size, pt.size);
+        ctx.globalAlpha = 1;
       }
       for (const orb of this.orbs) {
         ctx.fillStyle = "#27D99B";
@@ -1660,6 +1807,25 @@
       ctx.beginPath();
       ctx.ellipse(e.x, e.y + 4, 12 * e.scale, 4 * e.scale, 0, 0, Math.PI * 2);
       ctx.fill();
+      if (e.windup > 0 && e.telegraph) {
+        const t = e.telegraph;
+        ctx.save();
+        ctx.strokeStyle = "#e52633";
+        ctx.globalAlpha = 0.3 + 0.4 * (1 - e.windup / TELEGRAPH_TIME);
+        ctx.lineWidth = t.width;
+        ctx.beginPath();
+        ctx.moveTo(e.x, e.y - 8);
+        ctx.lineTo(e.x + Math.cos(t.angle) * t.length, e.y - 8 + Math.sin(t.angle) * t.length);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#ffd75e";
+        ctx.beginPath();
+        ctx.moveTo(e.x, e.y - 8);
+        ctx.lineTo(e.x + Math.cos(t.angle) * t.length, e.y - 8 + Math.sin(t.angle) * t.length);
+        ctx.stroke();
+        ctx.restore();
+      }
       if (e.herald) ctx.globalAlpha = 0.85;
       if (e.hitT > 0 && typeof ctx.filter === "string") ctx.filter = "brightness(2.5) saturate(0.3)";
       if (e.sprite) ctx.drawImage(e.sprite, x - Math.round(e.sprite.width * e.scale / 2), y - e.sprite.height * e.scale, Math.round(e.sprite.width * e.scale), Math.round(e.sprite.height * e.scale));
@@ -1685,6 +1851,125 @@
       }
     },
   };
+
+  /* ================= appearance ================= */
+
+  function refreshAppearance() {
+    Run.appearance = Object.assign({ hair: "short", eye: "#27D99B", costume: "bagani" }, Run.appearance || {});
+    if (Forge.sprites) Forge.sprites.player = forgePlayer(Run.appearance);
+    const preview = el("look-preview");
+    if (preview && preview.getContext) {
+      preview.width = 80;
+      preview.height = 96;
+      const pctx = preview.getContext("2d");
+      if (pctx) {
+        pctx.imageSmoothingEnabled = false;
+        pctx.clearRect(0, 0, 80, 96);
+        const sprite = Forge.sprites ? Forge.sprites.player : null;
+        if (sprite) pctx.drawImage(sprite, 0, 0, sprite.width, sprite.height, 0, 0, 80, 96);
+      }
+    }
+    const groups = [
+      ["look-hair", LOOK_HAIR.map((h) => h.id), Run.appearance.hair],
+      ["look-eyes", LOOK_EYES, Run.appearance.eye],
+      ["look-costume", COSTUMES.map((c) => c.id), Run.appearance.costume],
+    ];
+    for (const [groupId, values, active] of groups) {
+      const box = el(groupId);
+      for (const btn of (box ? Array.from(box.children) : [])) {
+        btn.className = (btn.className || "").split(" ")[0]
+          + (btn.dataset.look === String(active) ? " selected" : "");
+      }
+      if (box && !box.built) {
+        box.built = true;
+        for (const value of values) {
+          const btn = document.createElement("button");
+          btn.className = "look-btn";
+          btn.dataset.look = String(value);
+          if (groupId === "look-eyes") {
+            btn.style.background = String(value);
+            btn.textContent = "";
+            btn.title = "Eye color";
+          } else {
+            btn.textContent = String(value).toUpperCase();
+          }
+          btn.onclick = () => {
+            if (groupId === "look-hair") Run.appearance.hair = value;
+            else if (groupId === "look-eyes") Run.appearance.eye = value;
+            else Run.appearance.costume = value;
+            Sfx.play("card");
+            refreshShrine();
+          };
+          box.appendChild(btn);
+        }
+      }
+    }
+  }
+
+  /* ================= shop (post-boss) ================= */
+
+  const SHOP_ITEMS = [
+    { id: "potion", name: "HEALING POTION", desc: "Restore 60% HP", base: 45,
+      apply: () => {
+        const max = derive().maxHp;
+        Arena.player.hp = Math.min(max, Arena.player.hp + max * 0.6);
+        State.playerHp = Math.round(Arena.player.hp);
+      } },
+    { id: "ward", name: "SPIRIT WARD", desc: "+60 shield HP", base: 60,
+      apply: () => { Arena.player.shield = (Arena.player.shield || 0) + 60; } },
+    { id: "whetstone", name: "WHETSTONE OIL", desc: "+12% damage (perm)", base: 75,
+      apply: () => { Run.buffs.attack = (Run.buffs.attack || 0) + 0.12; } },
+    { id: "charm", name: "LUCKY CHARM", desc: "+5% crit (perm)", base: 70,
+      apply: () => { Run.buffs.crit = (Run.buffs.crit || 0) + 0.05; } },
+    { id: "elixir", name: "ELIXIR OF TIDE", desc: "+25 Max HP (perm)", base: 85,
+      apply: () => {
+        derive().bonusHp = (derive().bonusHp || 0);
+        State.maxPlayerHp = (State.maxPlayerHp || derive().maxHp) + 25;
+        Arena.player.maxHp = State.maxPlayerHp;
+        Arena.player.hp = Math.min(State.maxPlayerHp, Arena.player.hp + 25);
+        State.playerHp = Math.round(Arena.player.hp);
+      } },
+  ];
+
+  function shopPrice(item) {
+    return Math.round(item.base + (Arena.stage || 1) * 8);
+  }
+
+  function buildShop() {
+    setText("shop-gold", "GOLD: " + (Run.gold || 0));
+    const box = el("shop-items");
+    if (!box) return;
+    box.textContent = "";
+    for (const item of SHOP_ITEMS) {
+      const price = shopPrice(item);
+      const btn = document.createElement("button");
+      btn.className = "shop-item";
+      btn.textContent = item.name + "\n" + item.desc + "\n◔ " + price + " gold";
+      btn.disabled = (Run.gold || 0) < price;
+      btn.onclick = () => {
+        if ((Run.gold || 0) < price) return;
+        Run.gold -= price;
+        item.apply();
+        Run.save();
+        Sfx.play("card");
+        Arena.refreshHud();
+        buildShop();
+      };
+      box.appendChild(btn);
+    }
+  }
+
+  function showShop() {
+    const panel = el("shop");
+    if (!panel) return;
+    buildShop();
+    panel.style.display = "flex";
+  }
+
+  function hideShop() {
+    const panel = el("shop");
+    if (panel) panel.style.display = "none";
+  }
 
   /* ================= guide box ================= */
 
@@ -1822,6 +2107,7 @@
   }
 
   function refreshShrine() {
+    refreshAppearance();
     for (const key of State.STAT_KEYS) {
       const node = el("stat-" + key);
       if (node) node.textContent = String(State.stats[key]);
@@ -1972,6 +2258,8 @@
     }
     const nextBtn = el("next-room");
     if (nextBtn) nextBtn.onclick = () => Arena.advanceStage();
+    const shopClose = el("shop-close");
+    if (shopClose) shopClose.onclick = () => hideShop();
     const overlay = el("run-overlay");
     if (overlay) {
       overlay.onclick = () => {
