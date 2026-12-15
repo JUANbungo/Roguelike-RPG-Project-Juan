@@ -2296,7 +2296,11 @@ if (typeof module !== "undefined" && module.exports) module.exports = TIDES;
 
   /* ================= boot ================= */
 
+  let booted = false;
+
   function boot() {
+    if (booted) return;
+    booted = true;
     showScreen("loading");
     wireInput();
     forgeSetup();
@@ -2305,6 +2309,9 @@ if (typeof module !== "undefined" && module.exports) module.exports = TIDES;
   }
 
   window.TidesGame = { boot, Arena, Run, Forge, openShrine, buildMenu, derive, weaponElement };
+
+  document.addEventListener("DOMContentLoaded", boot);
+  if (document.readyState === "interactive" || document.readyState === "complete") boot();
 })();
 </script>
 </body>

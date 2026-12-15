@@ -1839,7 +1839,11 @@
 
   /* ================= boot ================= */
 
+  let booted = false;
+
   function boot() {
+    if (booted) return;
+    booted = true;
     showScreen("loading");
     wireInput();
     forgeSetup();
@@ -1848,4 +1852,7 @@
   }
 
   window.TidesGame = { boot, Arena, Run, Forge, openShrine, buildMenu, derive, weaponElement };
+
+  document.addEventListener("DOMContentLoaded", boot);
+  if (document.readyState === "interactive" || document.readyState === "complete") boot();
 })();
