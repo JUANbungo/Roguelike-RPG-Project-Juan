@@ -701,7 +701,14 @@ window.__ASSET_BASE_URL__ = "./assets/";
           onProgress(loaded, total, key);
           if (loaded >= total) onDone();
         };
-        img.onload = () => { this.imgs[key] = img; finish(); };
+        img.onload = () => {
+          let store = img;
+          try {
+            if (hasOpaqueWhiteBorder(img)) store = makeWhiteBackgroundTransparent(img);
+          } catch (err) { store = img; }
+          this.imgs[key] = store;
+          finish();
+        };
         img.onerror = () => { finish(); };
         img.src = embedded[key] || (base + key);
       });
@@ -710,19 +717,93 @@ window.__ASSET_BASE_URL__ = "./assets/";
   };
 
   /* ==================== CLASS & SKILL DEFINITIONS ==================== */
+  // 7-state animation set (idle / walking / running / attack / skill / dodge / get_hit)
+  // fps lives here; frame row is resolved per-sheet by playerSheetLayout()
   const CLASS_ANIM = {
-    idle:        { row: 0, frames: 8, fps: 10 },
-    run:         { row: 1, frames: 8, fps: 15 },
-    attack:      { row: 2, frames: 8, fps: 18 },
-    dodge_slide: { row: 3, frames: 8, fps: 18 },
-    cast_skill:  { row: 4, frames: 8, fps: 15 },
-    hurt_death:  { row: 5, frames: 8, fps: 12 },
+    idle:        { fps: 10 },
+    walking:     { fps: 9 },
+    running:     { fps: 15 },
+    attack:      { fps: 18 },
+    skill:       { fps: 15 },
+    dodge:       { fps: 18 },
+    get_hit:     { fps: 12 },
+    // legacy aliases (shrine preview chips + old saves)
+    run:         { fps: 15 },
+    dodge_slide: { fps: 18 },
+    cast_skill:  { fps: 15 },
+    hurt_death:  { fps: 12 },
   };
 
-  // Smooth sub-frame cross-fade renderer for fluid 60fps sprite motion
-  function drawSmoothFrame(ctx, img, fw, fh, row, exactFrame, totalFrames, dx, dy, dw, dh) {
+  // Auto-detects sheet generation: legacy 8x6 @128 or modern 16-col x 7-row
+  // (16 frames per state, e.g. 2048x896 or 4096x1792) with one row per state.
+  function playerSheetLayout(sheet) {
+    if (sheet.width >= 1536 && sheet.width % 16 === 0 && Math.abs(sheet.width / 16 - sheet.height / 7) <= sheet.width / 32) {
+      return {
+        cols: 16, rows: 7, frames: 16,
+        fw: Math.floor(sheet.width / 16), fh: Math.floor(sheet.height / 7),
+        rowMap: { idle: 0, walking: 1, running: 2, attack: 3, skill: 4, dodge: 5, get_hit: 6 },
+      };
+    }
+    return {
+      cols: 8, rows: 6, frames: 8,
+      fw: Math.floor(sheet.width / 8), fh: Math.floor(sheet.height / 6),
+      rowMap: { idle: 0, walking: 1, running: 1, attack: 2, skill: 4, dodge: 3, get_hit: 5 },
+    };
+  }
+
+  // Crisp single-frame renderer (no crossfade — fixes scale flicker while moving)
+  function drawCrisp16BitFrame(ctx, img, fw, fh, row, exactFrame, totalFrames, dx, dy, dw, dh) {
     const f0 = Math.floor(exactFrame) % totalFrames;
     ctx.drawImage(img, f0 * fw, row * fh, fw, fh, dx, dy, dw, dh);
+  }
+
+  // Legacy name kept for the other render paths (menu NPC, summons, enemies, gallery)
+  function drawSmoothFrame(ctx, img, fw, fh, row, exactFrame, totalFrames, dx, dy, dw, dh) {
+    drawCrisp16BitFrame(ctx, img, fw, fh, row, exactFrame, totalFrames, dx, dy, dw, dh);
+  }
+
+  // Converts an opaque near-white sheet background to transparency (threshold = 244)
+  function makeWhiteBackgroundTransparent(img, threshold = 244) {
+    const cv = document.createElement("canvas");
+    cv.width = img.width;
+    cv.height = img.height;
+    const ctx = cv.getContext("2d");
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, 0, 0);
+    const imageData = ctx.getImageData(0, 0, cv.width, cv.height);
+    const data = imageData.data;
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i] >= threshold && data[i + 1] >= threshold && data[i + 2] >= threshold) {
+        data[i + 3] = 0;
+      }
+    }
+    ctx.putImageData(imageData, 0, 0);
+    return cv;
+  }
+
+  // Cheap guard: only process sheets whose border is predominantly opaque near-white
+  function hasOpaqueWhiteBorder(img) {
+    const cv = document.createElement("canvas");
+    cv.width = img.width; cv.height = img.height;
+    const ctx = cv.getContext("2d");
+    ctx.drawImage(img, 0, 0);
+    const step = Math.max(1, Math.floor(Math.min(cv.width, cv.height) / 40));
+    let white = 0, total = 0;
+    for (let x = 0; x < cv.width; x += step) {
+      for (const y of [0, cv.height - 1]) {
+        const px = ctx.getImageData(x, y, 1, 1).data;
+        total += 1;
+        if (px[3] === 255 && px[0] >= 240 && px[1] >= 240 && px[2] >= 240) white += 1;
+      }
+    }
+    for (let y = 0; y < cv.height; y += step) {
+      for (const x of [0, cv.width - 1]) {
+        const px = ctx.getImageData(x, y, 1, 1).data;
+        total += 1;
+        if (px[3] === 255 && px[0] >= 240 && px[1] >= 240 && px[2] >= 240) white += 1;
+      }
+    }
+    return total > 0 && white / total > 0.5;
   }
 
   const AURA_COLORS = [
@@ -1140,7 +1221,9 @@ window.__ASSET_BASE_URL__ = "./assets/";
         const sid = this.previewTier === 2 ? c.tier2Id : c.id;
         const sheet = Assets.get("sprites/classes/" + sid + "_sheet.png");
         const anim = CLASS_ANIM[this.previewAnim] || CLASS_ANIM.idle;
-        const exactF = ((now / 1000) * anim.fps) % anim.frames;
+        const pv = playerSheetLayout(sheet || { width: 1024, height: 768 });
+        const pvRow = (pv.rowMap[this.previewAnim] !== undefined) ? pv.rowMap[this.previewAnim] : pv.rowMap.idle;
+        const exactF = Math.max(0, ((now / 1000) * anim.fps) % pv.frames);
         // Aura ring
         const aura = AURA_COLORS.find((a) => a.id === Run.auraId);
         if (aura && aura.id !== "none") {
@@ -1154,7 +1237,7 @@ window.__ASSET_BASE_URL__ = "./assets/";
         }
         if (sheet) {
           ctx.imageSmoothingEnabled = true;
-          drawSmoothFrame(ctx, sheet, 128, 128, anim.row, exactF, anim.frames, 0, 0, 128, 128);
+          drawSmoothFrame(ctx, sheet, pv.fw, pv.fh, pvRow, exactF, pv.frames, 0, 0, pv.fw, pv.fh);
         }
       };
       if (!this.raf) this.raf = requestAnimationFrame(tick);
@@ -1993,10 +2076,13 @@ window.__ASSET_BASE_URL__ = "./assets/";
 
       // Player animation state
       const prevAnim = p.anim;
-      if (p.dodgeTimer > 0) p.anim = "dodge_slide";
-      else if (p.castAnimT > 0) p.anim = "cast_skill";
+      const speed = Math.hypot(p.vx, p.vy);
+      if (p.hitT > 0) p.anim = "get_hit";
+      else if (p.dodgeTimer > 0) p.anim = "dodge";
+      else if (p.castAnimT > 0) p.anim = "skill";
       else if (p.atkAnimT > 0) p.anim = "attack";
-      else if (Math.hypot(p.vx, p.vy) > 25) p.anim = "run";
+      else if (speed > 165) p.anim = "running";
+      else if (speed > 25) p.anim = "walking";
       else p.anim = "idle";
       p.animT = (p.anim === prevAnim) ? p.animT + dt : 0;
 
@@ -2337,7 +2423,9 @@ window.__ASSET_BASE_URL__ = "./assets/";
       const sheet = Assets.get("sprites/classes/" + Run.activeSpriteId() + "_sheet.png");
       if (!sheet) return;
       const anim = CLASS_ANIM[p.anim] || CLASS_ANIM.idle;
-      const exactF = (p.animT * anim.fps) % anim.frames;
+      const L = playerSheetLayout(sheet);
+      const row = (L.rowMap[p.anim] !== undefined) ? L.rowMap[p.anim] : L.rowMap.idle;
+      const exactF = Math.max(0, (p.animT * anim.fps) % L.frames);
       const w = 114, h = 114;
 
       // Ground shadow + custom Aura
@@ -2359,7 +2447,7 @@ window.__ASSET_BASE_URL__ = "./assets/";
         ctx.globalAlpha = ai.life * 1.8;
         ctx.translate(Math.round(ai.x), Math.round(ai.y));
         ctx.scale(ai.facing, 1);
-        ctx.drawImage(sheet, 2 * 128, 3 * 128, 128, 128, -w / 2, -h + 12, w, h);
+        ctx.drawImage(sheet, 2 * L.fw, L.rowMap.dodge * L.fh, L.fw, L.fh, -w / 2, -h + 12, w, h);
         ctx.restore();
       });
 
@@ -2376,7 +2464,7 @@ window.__ASSET_BASE_URL__ = "./assets/";
       ctx.scale(p.facing, 1);
       if (lean) ctx.rotate(lean);
       if (p.hitT > 0) ctx.filter = "brightness(2.4)";
-      drawSmoothFrame(ctx, sheet, 128, 128, anim.row, exactF, anim.frames, -w / 2, -h + 12, w, h);
+      drawCrisp16BitFrame(ctx, sheet, L.fw, L.fh, row, exactF, L.frames, -w / 2, -h + 12, w, h);
       ctx.restore();
       ctx.imageSmoothingEnabled = false;
     },
