@@ -26,6 +26,8 @@ ASSET_FILES = [
     "bg_a1.png", "bg_a3.png", "bg_a5.png",
     "bg_w1.png", "bg_w3.png", "bg_w5.png",
     "tile_floor.png",
+    "gf_skin.png", "gf_hair1.png", "gf_sword.png",
+    "gf_dress_green.png", "gf_dress_red.png", "gf_dress_purple.png", "gf_dress_blue.png",
 ]
 TABLE_FILES = {
     "job_lineages": "DT_JobLineages.json",
@@ -252,7 +254,7 @@ select, input[type=text] { background:#1d1826; color:var(--bone); border:1px sol
         J/Z attack &middot; K/X heavy attack &middot; 1&ndash;6 skills &middot; Q swap &middot; Shift dodge &middot; E talk<br>
         Survive 10 waves per stage &middot; 13 stages &middot; pick a blessing card every level-up</div>
       <div class="credits">Created &amp; Directed by John Albert Datu</div>
-      <div class="version">v3.1 &mdash; GRIMFORGE EDITION &middot; GANDALF ART ONLY</div>
+      <div class="version">v3.2 &mdash; GRIMFORGE EDITION &middot; MALE &amp; FEMALE VESSELS &middot; GANDALF ART ONLY</div>
     </div>
   </div>
 
@@ -271,16 +273,13 @@ select, input[type=text] { background:#1d1826; color:var(--bone); border:1px sol
       <div id="shrine-path" class="path"></div>
     </div>
     <div class="panel">
-      <div class="step-label">STEP 3 &mdash; YOUR LOOK (hair &middot; eyes &middot; costume)</div>
+      <div class="step-label">STEP 3 &mdash; CHOOSE YOUR VESSEL</div>
       <div style="display:flex; gap:18px; align-items:flex-start; margin-top:10px; flex-wrap:wrap;">
         <canvas id="look-preview" width="120" height="144" style="width:120px; height:144px; image-rendering:pixelated; border:1px solid var(--edge); background:#0d0b12;"></canvas>
         <div style="flex:1; min-width:260px;">
-          <div style="font-size:11px; color:var(--dim); margin-bottom:4px;">HAIRSTYLE</div>
-          <div id="look-hair" class="look-group"></div>
-          <div style="font-size:11px; color:var(--dim); margin:8px 0 4px;">EYE COLOR</div>
-          <div id="look-eyes" class="look-group"></div>
-          <div style="font-size:11px; color:var(--dim); margin:8px 0 4px;">COSTUME</div>
-          <div id="look-costume" class="look-group"></div>
+          <div style="font-size:11px; color:var(--dim); margin-bottom:6px;">GENDER</div>
+          <div id="look-gender" class="look-group"></div>
+          <div class="hint" style="text-align:left; margin-top:10px;">Bawat vessel ay kumpletong Gandalf rig &mdash; walk, attack, at idle animations.</div>
         </div>
       </div>
     </div>

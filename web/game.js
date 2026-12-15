@@ -977,6 +977,7 @@
    * Layers stack in order: skin -> pants -> shirt -> hair -> hand item. */
   const GANDALF_COSTUME = { bagani: "green", mandirigma: "orange", dalang: "purple", defector: "blue" };
   const GANDALF_HAIR = { short: "g_hair1", long: "g_hair2", mohawk: "g_hair3", bald: "" };
+  const GANDALF_F_DRESS = { green: "gf_dress_green", orange: "gf_dress_red", purple: "gf_dress_purple", blue: "gf_dress_blue" };
 
   const Gandalf = {
     layers: {}, pending: 0, ready: false,
@@ -1041,12 +1042,19 @@
       const c = makeCanvas(800, 448);
       const ctx = c.getContext && c.getContext("2d");
       if (!ctx || typeof ctx.drawImage !== "function") return null;
-      this.draw(ctx, "g_skin");
-      this.draw(ctx, "g_pants_" + (GANDALF_COSTUME[look.costume] || "green"));
-      this.draw(ctx, "g_shirt_" + (GANDALF_COSTUME[look.costume] || "green"));
-      const hair = GANDALF_HAIR[look.hair || "short"];
-      if (hair) this.draw(ctx, hair);
-      this.draw(ctx, "g_sword");
+      if (look.gender === "female") {
+        this.draw(ctx, "gf_skin");
+        this.draw(ctx, GANDALF_F_DRESS[GANDALF_COSTUME[look.costume] || "green"]);
+        this.draw(ctx, "gf_hair1");
+        this.draw(ctx, "gf_sword");
+      } else {
+        this.draw(ctx, "g_skin");
+        this.draw(ctx, "g_pants_" + (GANDALF_COSTUME[look.costume] || "green"));
+        this.draw(ctx, "g_shirt_" + (GANDALF_COSTUME[look.costume] || "green"));
+        const hair = GANDALF_HAIR[look.hair || "short"];
+        if (hair) this.draw(ctx, hair);
+        this.draw(ctx, "g_sword");
+      }
       return c;
     },
     composeGuide() {
@@ -2468,7 +2476,7 @@
   };
 
   function refreshAppearance() {
-    Run.appearance = Object.assign({ hair: "short", eye: "#27D99B", costume: "bagani" }, Run.appearance || {});
+    Run.appearance = Object.assign({ gender: "male", hair: "short", eye: "#27D99B", costume: "bagani" }, Run.appearance || {});
     if (Forge.sprites) Forge.sprites.player = forgePlayer(Run.appearance);
     const preview = el("look-preview");
     if (preview && preview.getContext) {
@@ -2487,39 +2495,25 @@
         }
       }
     }
-    const groups = [
-      ["look-hair", LOOK_HAIR.map((h) => h.id), Run.appearance.hair],
-      ["look-eyes", LOOK_EYES, Run.appearance.eye],
-      ["look-costume", COSTUMES.map((c) => c.id), Run.appearance.costume],
-    ];
-    for (const [groupId, values, active] of groups) {
-      const box = el(groupId);
-      for (const btn of (box ? Array.from(box.children) : [])) {
-        btn.className = (btn.className || "").split(" ")[0]
-          + (btn.dataset.look === String(active) ? " selected" : "");
-      }
-      if (box && !box.built) {
-        box.built = true;
-        for (const value of values) {
-          const btn = document.createElement("button");
-          btn.className = "look-btn";
-          btn.dataset.look = String(value);
-          if (groupId === "look-eyes") {
-            btn.style.background = String(value);
-            btn.textContent = "";
-            btn.title = "Eye color";
-          } else {
-            btn.textContent = String(value).toUpperCase();
-          }
-          btn.onclick = () => {
-            if (groupId === "look-hair") Run.appearance.hair = value;
-            else if (groupId === "look-eyes") Run.appearance.eye = value;
-            else Run.appearance.costume = value;
-            Sfx.play("card");
-            refreshShrine();
-          };
-          box.appendChild(btn);
-        }
+    const genderBox = el("look-gender");
+    for (const btn of (genderBox ? Array.from(genderBox.children) : [])) {
+      btn.className = (btn.className || "").split(" ")[0]
+        + (btn.dataset.look === String(Run.appearance.gender) ? " selected" : "");
+    }
+    if (genderBox && !genderBox.built) {
+      genderBox.built = true;
+      for (const value of ["male", "female"]) {
+        const btn = document.createElement("button");
+        btn.className = "look-btn";
+        btn.dataset.look = value;
+        btn.textContent = value.toUpperCase();
+        btn.title = value === "male" ? "Male vessel" : "Female vessel";
+        btn.onclick = () => {
+          Run.appearance.gender = value;
+          Sfx.play("card");
+          refreshShrine();
+        };
+        genderBox.appendChild(btn);
       }
     }
   }

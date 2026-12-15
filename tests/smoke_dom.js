@@ -151,23 +151,20 @@ step("job selection sets weapon, skill, stat preset", () => {
   if (!elements.get("shrine-jobs").children[2].className.includes("selected")) throw new Error("archer not marked selected");
 });
 
-step("appearance: hair/eyes/costume buttons re-forge player sprite", () => {
-  const hairs = elements.get("look-hair").children;
-  if (hairs.length !== 4) throw new Error(`expected 4 hair buttons, got ${hairs.length}`);
-  hairs[2].onclick();
-  if (Game.Run.appearance.hair !== "mohawk") throw new Error("hair not set");
+step("gender choice re-forges player sprite (male/female)", () => {
+  const genders = elements.get("look-gender").children;
+  if (genders.length !== 2) throw new Error(`expected 2 gender buttons, got ${genders.length}`);
   if (!elements.get("look-preview")._canvasDrawn && elements.get("look-preview").width !== 120) {
     throw new Error("look preview not sized");
   }
-  const eyes = elements.get("look-eyes").children;
-  if (eyes.length !== 4) throw new Error(`expected 4 eye buttons, got ${eyes.length}`);
-  eyes[1].onclick();
-  if (Game.Run.appearance.eye !== "#e8922d") throw new Error("eye color not set");
-  const costumes = elements.get("look-costume").children;
-  if (costumes.length !== 4) throw new Error(`expected 4 costume buttons, got ${costumes.length}`);
-  costumes[1].onclick();
-  if (Game.Run.appearance.costume !== "mandirigma") throw new Error("costume not set");
+  genders[1].onclick();
+  if (Game.Run.appearance.gender !== "female") throw new Error("female not selected");
   if (!Game.Forge.sprites.player) throw new Error("player sprite not re-forged");
+  if (Game.Forge.sprites.playerSheet && Game.Run.appearance.gender !== "female") {
+    throw new Error("sheet composed for wrong gender");
+  }
+  genders[0].onclick();
+  if (Game.Run.appearance.gender !== "male") throw new Error("male not selected");
 });
 
 step("commit shrine -> arena opens + job skill equipped", () => {
