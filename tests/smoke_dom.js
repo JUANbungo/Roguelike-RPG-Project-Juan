@@ -200,14 +200,128 @@ step("slime enemies exist in data + wave pools", () => {
   if (!pool.some((n) => /Slime/.test(n))) throw new Error("no slime in current wave pool");
 });
 
+step("stage builds platformer world (ground + floats + npc)", () => {
+  const plats = Game.Arena.platforms;
+  if (!plats.some((p) => p.ground && p.w >= 2000)) throw new Error("no ground strip");
+  if (plats.filter((p) => !p.ground).length < 3) throw new Error("no floating platforms");
+  if (!Game.Arena.npc) throw new Error("Juan Bungo NPC missing on stage 1");
+});
+
+step("platformer physics: gravity lands player on ground", () => {
+  const A = Game.Arena;
+  A.player.x = 1000;
+  A.player.y = 300;
+  A.player.vy = 0;
+  A.player.onGround = false;
+  for (let i = 0; i < 90; i += 1) A.update(1 / 60);
+  if (A.player.y !== 488) throw new Error(`player should rest on ground 488, got ${A.player.y}`);
+  if (!A.player.onGround) throw new Error("onGround flag not set");
+});
+
+step("jump launches player up, one-way platform catches", () => {
+  const A = Game.Arena;
+  A.paused = false;
+  A.player.hp = 1e9;
+  A.player.x = 400;
+  A.player.y = 488;
+  A.player.vy = 0;
+  A.player.onGround = true;
+  A.player.dropT = 0;
+  A.keys.Space = true;
+  A.update(1 / 60);
+  A.keys.Space = false;
+  if (!(A.player.vy < 0)) throw new Error("jump did not apply upward velocity");
+  for (let i = 0; i < 240; i += 1) A.update(1 / 60);
+  if (A.player.y !== 366) throw new Error(`player should rest on platform at 366, got ${A.player.y}`);
+});
+
+step("camera follows player and clamps to world", () => {
+  const A = Game.Arena;
+  A.player.x = 2000;
+  for (let i = 0; i < 120; i += 1) A.update(1 / 60);
+  if (A.cam < 0 || A.cam > A.platforms[0].w - 1120 + 1) throw new Error(`camera out of bounds: ${A.cam}`);
+  if (!(A.cam > 500)) throw new Error(`camera should follow rightward, got ${A.cam}`);
+});
+
 step("waves advance over ticks + combat ticks survive", () => {
-  Game.Arena.player.hp = 1e9;
-  for (let i = 0; i < 90; i += 1) Game.Arena.update(1 / 60);
-  if (Game.Arena.wave !== 1) throw new Error(`wave should be 1, got ${Game.Arena.wave}`);
-  if (Game.Arena.enemies.length === 0) throw new Error("no enemies spawned");
-  for (let i = 0; i < 240; i += 1) Game.Arena.update(1 / 60);
-  if (!Game.Arena.running) throw new Error("arena should keep running (player kept alive)");
-  Game.Arena.player.hp = Game.Arena.player.maxHp;
+  const A = Game.Arena;
+  A.player.hp = 1e9;
+  A.player.iframes = 0;
+  for (let i = 0; i < 120; i += 1) A.update(1 / 60);
+  if (A.wave !== 1) throw new Error(`wave should be 1, got ${A.wave}`);
+  if (A.enemies.length === 0) throw new Error("no enemies spawned");
+  for (let i = 0; i < 240; i += 1) A.update(1 / 60);
+  if (!A.running) throw new Error("arena should keep running (player kept alive)");
+  A.player.hp = A.player.maxHp;
+});
+
+step("enemy walker patrols + chases with gravity", () => {
+  const A = Game.Arena;
+  A.enemies = [];
+  A.autoAttack = false;
+  A.paused = false;
+  A.projectiles = [];
+  A.betweenWaves = false;
+  const foe = A.spawnEnemy("E_Aswang_Stalker", false);
+  foe.x = 600;
+  foe.y = 488;
+  foe.vy = 0;
+  A.player.x = 760;
+  A.player.y = 488;
+  const x0 = foe.x;
+  for (let i = 0; i < 60; i += 1) A.update(1 / 60);
+  if (foe.x <= x0) throw new Error("walker did not move toward player");
+  if (foe.y !== 488) throw new Error(`walker should rest on ground, got ${foe.y}`);
+  A.enemies = [];
+  A.autoAttack = true;
+});
+
+step("slime enemy hops with gravity + animates", () => {
+  const A = Game.Arena;
+  A.enemies = [];
+  A.autoAttack = false;
+  A.paused = false;
+  A.projectiles = [];
+  A.betweenWaves = false;
+  const slime = A.spawnEnemy("E_Bog_Slime", false);
+  if (!slime || slime.skin.kind !== "slime") throw new Error("slime skin mapping broken");
+  slime.x = 800;
+  slime.y = 488;
+  slime.vy = 0;
+  slime.cd = 0;
+  const y0 = slime.y;
+  A.player.x = 1000;
+  A.player.y = 488;
+  A.player.vy = 0;
+  let hopped = false;
+  let rested = false;
+  let minY = slime.y;
+  for (let i = 0; i < 120; i += 1) {
+    A.update(1 / 60);
+    minY = Math.min(minY, slime.y);
+    if (slime.y < y0 - 8) hopped = true;
+    if (slime.onGround && slime.y === 488) rested = true;
+  }
+  A.autoAttack = true;
+  if (!hopped) throw new Error(`slime never hopped (minY ${minY.toFixed(1)})`);
+  if (!rested) throw new Error(`slime never rested on ground (final y ${slime.y.toFixed(1)})`);
+  if (slime.y > 600 || slime.y < 400) throw new Error(`slime escaped the world (y ${slime.y.toFixed(1)})`);
+  A.enemies = [];
+});
+
+step("ranged auto-attack fires aimed projectile", () => {
+  const A = Game.Arena;
+  A.enemies = [];
+  A.paused = false;
+  A.player.hp = 1e9;
+  A.player.x = 300;
+  A.player.y = 488;
+  A.player.facing = 1;
+  A.normalCd = 0;
+  A.playerAttack(false);
+  if (!A.projectiles.length) throw new Error("ranged job produced no projectile");
+  A.projectiles = [];
+  A.paused = false;
 });
 
 step("combo: Soaked + Lightning > raw", () => {
@@ -276,6 +390,51 @@ step("shop: stageClear shows shop, buying costs gold", () => {
   if (elements.get("shop").style.display !== "none") throw new Error("shop did not close");
 });
 
+step("portal spawns after stage clear + advances stage", () => {
+  Game.Arena.enemies = [];
+  Game.Run.gold = 0;
+  Game.Arena.stageClear();
+  if (!Game.Arena.portal) throw new Error("portal missing after stage clear");
+  const nextStage = Game.Run.stage + 1;
+  Game.Arena.advanceStage();
+  if (Game.Run.stage !== nextStage) throw new Error(`expected stage ${nextStage}, got ${Game.Run.stage}`);
+  if (Game.Arena.portal) throw new Error("portal should reset on new stage");
+});
+
+step("skills cost MP and regen over time", () => {
+  const A = Game.Arena;
+  A.paused = false;
+  A.hotbarCooldowns[0] = 0;
+  A.player.mp = 0;
+  const before = A.hotbarCooldowns[0];
+  A.useSkill(0);
+  if (A.hotbarCooldowns[0] !== before) throw new Error("skill cast without MP should be blocked");
+  A.player.mp = A.player.maxMp;
+  A.hotbarCooldowns[0] = 0;
+  A.useSkill(0);
+  if (!(A.player.mp < A.player.maxMp)) throw new Error("skill did not consume MP");
+  const mpAfter = A.player.mp;
+  for (let i = 0; i < 120; i += 1) A.update(1 / 60);
+  if (!(A.player.mp > mpAfter)) throw new Error("MP did not regenerate");
+});
+
+step("stage 13 wave 10 spawns Juan Bungo devil final boss", () => {
+  const A = Game.Arena;
+  A.enemies = [];
+  Game.Run.stage = 13;
+  A.stage = 13;
+  A.wave = 9;
+  A.spawnWave();
+  const final = A.enemies.find((e) => e.isFinal);
+  if (!final) throw new Error(`no final boss (${A.enemies.length} enemies)`);
+  if (final.name !== "Juan Bungo, the Antichrist") throw new Error(`wrong boss name: ${final.name}`);
+  if (!final.skin || final.skin.key !== "g_devil") throw new Error("final boss should use devil skin");
+  if (!(final.scale > 2)) throw new Error("final boss not scaled up");
+  Game.Run.stage = 1;
+  A.stage = 1;
+  A.enemies = [];
+});
+
 step("auto attack fires at nearby enemy", () => {
   Game.Arena.enemies = [];
   Game.Arena.paused = false;
@@ -315,11 +474,11 @@ step("weapon swap (no crash)", () => Game.Arena.swapWeapons());
 
 step("level-up -> card offer pauses, card click resumes", () => {
   Game.Arena.paused = false;
-  elements.get("card-row").children.length = 0;
+  vm.runInContext('document.getElementById("card-row").children.length = 0', context);
   Game.Arena.gainXp(5000);
   if (!Game.Arena.paused) throw new Error("game should pause on level-up");
   if (elements.get("card-overlay").style.display !== "flex") throw new Error("card overlay not shown");
-  const cards = elements.get("card-row").children;
+  const cards = vm.runInContext('document.getElementById("card-row").children', context);
   if (cards.length !== 3) throw new Error(`expected 3 cards, got ${cards.length}`);
   cards[0].onclick();
   if (Game.Arena.paused) throw new Error("game should resume after card");

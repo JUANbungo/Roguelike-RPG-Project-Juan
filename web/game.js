@@ -956,12 +956,13 @@
 
   const Gandalf = {
     layers: {}, pending: 0, ready: false,
+    CELL_W: 80, CELL_H: 64,
     init() {
       if (typeof Image === "undefined") return;
       const src = (typeof window !== "undefined" && window.__TIDES_ASSETS__) || {};
       let keys = 0;
       for (const [key, url] of Object.entries(src)) {
-        if (!/^g_/.test(key) || !url) continue;
+        if (!/^(g_|bg_|tile_)/.test(key) || !url) continue;
         keys += 1;
         this.pending += 1;
         const img = new Image();
@@ -976,9 +977,39 @@
       if (keys === 0) return;
       if (this.pending <= 0) { this.ready = true; this.refresh(); }
     },
-    draw(ctx, key) {
+    img(key) {
       const img = this.layers[key];
-      if (img && img.complete && img.naturalWidth) ctx.drawImage(img, 0, 0);
+      return img && img.complete && img.naturalWidth ? img : null;
+    },
+    sheet(key) {
+      const img = this.layers[key];
+      if (img && img.complete && img.naturalWidth) return img;
+      if (img && img.width && img.getContext) return img;
+      return null;
+    },
+    tinted(key, color, alpha) {
+      if (typeof makeCanvas !== "function") return null;
+      this._tints = this._tints || {};
+      const id = key + "|" + color + "|" + alpha;
+      if (this._tints[id] !== undefined) return this._tints[id];
+      const img = this.img(key);
+      if (!img) return null;
+      const c = makeCanvas(img.naturalWidth, img.naturalHeight);
+      const ctx = c.getContext && c.getContext("2d");
+      if (!ctx) return null;
+      ctx.drawImage(img, 0, 0);
+      ctx.globalCompositeOperation = "source-atop";
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, c.width, c.height);
+      ctx.globalCompositeOperation = "source-over";
+      ctx.globalAlpha = 1;
+      this._tints[id] = c;
+      return c;
+    },
+    draw(ctx, key) {
+      const img = this.img(key);
+      if (img) ctx.drawImage(img, 0, 0);
     },
     composePlayer(app) {
       if (!this.ready || typeof makeCanvas !== "function") return null;
@@ -994,6 +1025,19 @@
       this.draw(ctx, "g_sword");
       return c;
     },
+    composeGuide() {
+      if (!this.ready || typeof makeCanvas !== "function") return null;
+      const c = makeCanvas(800, 448);
+      const ctx = c.getContext && c.getContext("2d");
+      if (!ctx || typeof ctx.drawImage !== "function") return null;
+      this.draw(ctx, "g_skin");
+      this.draw(ctx, "g_pants_purple");
+      this.draw(ctx, "g_shirt_purple");
+      this.draw(ctx, "g_hair2");
+      this.draw(ctx, "g_chaperon");
+      this.draw(ctx, "g_stick");
+      return c;
+    },
     sprite(key, w, h) {
       const img = this.layers[key];
       if (!img || !img.complete || !img.naturalWidth || typeof makeCanvas !== "function") return null;
@@ -1006,6 +1050,8 @@
     refresh() {
       if (typeof Forge === "undefined" || !Forge.sprites) return;
       Forge.sprites.playerSheet = this.composePlayer(Run.appearance);
+      const guide = this.composeGuide();
+      if (guide) this.layers["g_guide"] = guide;
       if (Forge.sprites.enemies) {
         const green = this.sprite("g_slime_green", 64, 48);
         const blue = this.sprite("g_slime_blue", 64, 48);
@@ -1089,8 +1135,23 @@
     return Math.abs(-dx * Math.sin(ang) + dy * Math.cos(ang)) < width;
   }
 
+  /* ================= platformer world constants ================= */
+
+  const WORLD_W = 2240;
+  const GRAVITY = 1650;
+  const JUMP_V = 640;
+  const GROUND_Y = 488;
+  const TILE = 48;
+  const PLAT_SETS = [
+    [{ x: 180, y: 366, w: 288 }, { x: 620, y: 280, w: 240 }, { x: 1120, y: 366, w: 288 }, { x: 1660, y: 280, w: 240 }],
+    [{ x: 100, y: 318, w: 240 }, { x: 520, y: 226, w: 240 }, { x: 980, y: 318, w: 288 }, { x: 1560, y: 226, w: 288 }, { x: 1900, y: 366, w: 240 }],
+    [{ x: 140, y: 280, w: 192 }, { x: 470, y: 366, w: 240 }, { x: 860, y: 270, w: 240 }, { x: 1290, y: 366, w: 240 }, { x: 1680, y: 280, w: 288 }],
+  ];
+
   const Arena = {
     ctx: null,
+    cam: 0,
+    platforms: [],
     enemies: [],
     projectiles: [],
     vfx: [],
@@ -1098,6 +1159,7 @@
     numbers: [],
     totems: [],
     particles: [],
+    telegraphs: [],
     hotbarCooldowns: [],
     hotbarButtons: [],
     normalCd: 0,
@@ -1116,10 +1178,17 @@
     aimX: W / 2,
     aimY: H / 2,
     keys: {},
+    jumpHeld: false,
     bossPending: false,
+    autoAttack: true,
+    portal: null,
+    npc: null,
+    t: 0,
+    ambient: [],
     player: {
-      x: W / 2, y: H - 90, hp: 100, maxHp: 100, facing: 1,
-      hitT: 0, iframes: 0, attackAnim: 0, statuses: {}, shield: 0, dodgeT: 0,
+      x: 140, y: GROUND_Y, vx: 0, vy: 0, hp: 100, maxHp: 100, mp: 50, maxMp: 50,
+      facing: 1, onGround: true, dropT: 0, hitT: 0, iframes: 0, attackAnim: 0,
+      animT: 0, moving: false, statuses: {}, shield: 0, dodgeT: 0, dead: false,
     },
 
     theme() { return Run.actOf(this.stage); },
@@ -1137,7 +1206,7 @@
       const out = [];
       const re = /Wave\s*(\d+)\s*:\s*([^.]*)(?:\.|$)/gi;
       let match;
-      while ((match = re.exec(String(text || ""))) !== null) {
+      while ((match = re.exec(String(text || "")) ) !== null) {
         const spawns = [];
         for (const piece of match[2].split(/,| and /i)) {
           const pm = piece.trim().match(/(\d+)\s*x\s*(.+)/);
@@ -1156,6 +1225,46 @@
       return ["E_Aswang_Stalker", "E_Cog_Templar_Vanguard", "E_Naga_Sentinel", "E_White_Sun_Inquisitor", "E_Clockwork_Golem", "E_Void_Wraith", "E_Cog_Elephant_WarEngine"];
     },
 
+    /* ---------- world ---------- */
+
+    buildStage() {
+      this.platforms = [{ x: 0, y: GROUND_Y, w: WORLD_W, ground: true }];
+      const set = PLAT_SETS[(this.stage - 1) % PLAT_SETS.length];
+      for (const p of set) this.platforms.push({ x: p.x, y: p.y, w: p.w });
+      this.ambient = [];
+      this.portal = null;
+      const npcStages = [1, 4, 7, 10, 12];
+      this.npc = npcStages.includes(this.stage)
+        ? { x: 300, y: GROUND_Y, talkT: 0 }
+        : null;
+    },
+
+    groundBelow(x, y) {
+      let best = null;
+      for (const pf of this.platforms) {
+        if (x >= pf.x - 6 && x <= pf.x + pf.w + 6 && pf.y >= y - 4) {
+          if (best === null || pf.y < best) best = pf.y;
+        }
+      }
+      return best;
+    },
+
+    /* ---------- spawning ---------- */
+
+    enemySkin(e) {
+      const n = String(e.row.Name || "");
+      const act = this.theme();
+      if (/Slime/i.test(n)) {
+        return { kind: "slime", key: act === "act1" ? "g_slime_green" : act === "act2" ? "g_slime_blue" : "g_slime_red" };
+      }
+      if (e.isFinal) return { kind: "rig", key: "g_devil" };
+      if (e.isBoss) return { kind: "rig", key: "g_demon" };
+      if (e.flying) return { kind: "rig", key: "g_ghost", alpha: 0.88 };
+      if (act === "act2") return { kind: "rig", tint: ["g_orc", "#3d4f6e", 0.5] };
+      if (act === "act3") return { kind: "rig", key: "g_demon" };
+      return { kind: "rig", key: "g_zombie" };
+    },
+
     spawnEnemy(rowRef, isBoss) {
       const row = typeof rowRef === "string" ? this.findEnemyRow(rowRef) : rowRef;
       if (!row || !row.Name) return null;
@@ -1165,28 +1274,48 @@
       if (!hp || hp < 10) hp = isBoss ? 320 : 70;
       let dmg = Rules.parseFormula(formulaPart(formula, "Damage"), stats);
       if (!dmg || dmg < 1) dmg = isBoss ? 16 : 8;
-      const scale = this.enemyScale() * (isBoss ? 2.2 : 1);
+      const scale = this.enemyScale() * (isBoss ? 2.0 : 1);
       hp = Math.max(18, Math.round(hp * scale));
-      let sprite = (Forge.sprites.bosses || {})[row.Name] || (Forge.sprites.enemies || {})[row.Name] || Forge.sprites.player;
       const name = String(row.Name);
-      const ranged = /Hexer|Penanggalan|Adept|Inquisitor|Gunner/.test(name) || !!isBoss;
-      const flying = /Penanggalan|Leyak|Krasue|Mananggal|Wraith/.test(name);
+      const flying = /Penanggalan|Leyak|Krasue|Mananggal|Wraith|Hoverer|Seeker/i.test(name);
+      const ranged = /Hexer|Penanggalan|Adept|Inquisitor|Gunner|Spinner/i.test(name);
+      const pool = this.platforms.filter((p) => !p.ground);
+      const pf = pool.length && !flying ? pick(pool) : this.platforms[0];
+      const skin = this.enemySkin({ row, flying, isBoss: !!isBoss, isFinal: false });
       const enemy = {
         row, name: row.DisplayName || row.Name,
-        x: rand(60, W - 60),
-        y: rand(GROUND_TOP + 40, H - 50),
+        x: clamp(rand(240, WORLD_W - 200), 120, WORLD_W - 80),
+        y: flying ? rand(220, 380) : (pf ? pf.y : GROUND_Y),
+        vx: 0, vy: 0, onGround: false,
+        baseY: 0, bob: rand(0, 6.28),
         hp, maxHp: hp,
         dmg: dmg * (isBoss ? 1.1 : 0.6),
-        speed: isBoss ? 72 : rand(62, 96),
-        ranged, flying, isBoss: !!isBoss,
-        sprite, cd: rand(0.6, 1.6), windup: 0, telegraph: null,
-        statuses: {}, hitT: 0, phase: 1, addCd: 0,
+        speed: isBoss ? 96 : rand(64, 100),
+        ranged: ranged || !!isBoss, flying, isBoss: !!isBoss, isFinal: false,
+        skin,
+        cd: rand(0.8, 1.8), windup: 0, telegraph: null,
+        statuses: {}, hitT: 0, phase: 1, addCd: 0, animT: rand(0, 5),
         xp: Math.round((isBoss ? 130 : 9) + this.wave * 2 + this.stage),
         gold: Math.round((isBoss ? 40 : 2) + this.wave * 0.5 + this.stage),
-        bob: rand(0, 6), scale: isBoss ? 1.5 : 1,
+        scale: isBoss ? 1.9 : 1,
       };
+      enemy.baseY = enemy.y;
       this.enemies.push(enemy);
       return enemy;
+    },
+
+    spawnAntichrist() {
+      const e = this.spawnEnemy(finalBossRow(), true);
+      if (!e) return null;
+      e.isFinal = true;
+      e.name = "Juan Bungo, the Antichrist";
+      e.skin = this.enemySkin({ row: e.row, flying: false, isBoss: true, isFinal: true });
+      e.scale = 2.1;
+      e.hp = Math.max(900, e.hp);
+      e.maxHp = e.hp;
+      e.dmg *= 1.2;
+      e.ranged = true;
+      return e;
     },
 
     spawnWave() {
@@ -1198,105 +1327,74 @@
       this.bannerText = this.wave >= WAVES_PER_STAGE ? "BOSS WAVE" : "WAVE " + this.wave;
       Sfx.play("wave");
       if (this.wave >= WAVES_PER_STAGE) {
-        if (Run.stage >= STAGES) { this.spawnAntichrist(); return; }
-        const bossRow = DataCache.bossRows[Run.stage];
-        if (bossRow) {
-          this.spawnEnemy(bossRow, true);
-          guideSay("The ground trembles. Something ancient answers the iron gods' call...", "warn");
-          Sfx.play("boss");
-        } else {
-          this.spawnEnemy(pick(this.wavePool()), true);
+        if (this.stage >= STAGES) this.spawnAntichrist();
+        else this.spawnEnemy(pick(this.wavePool()), true);
+        for (let i = 0; i < 2; i += 1) this.spawnEnemy(pick(this.wavePool()), false);
+      } else {
+        const count = Math.min(14, 5 + this.wave * 2);
+        for (let i = 0; i < count; i += 1) this.spawnEnemy(pick(this.wavePool()), false);
+        if (this.wave === 5) {
+          const mini = this.spawnEnemy(pick(this.wavePool()), false);
+          if (mini) { mini.isMini = true; mini.scale = 1.45; mini.hp = Math.round(mini.hp * 2.2); mini.maxHp = mini.hp; mini.xp = Math.round(mini.xp * 3); mini.gold = Math.round(mini.gold * 4); }
         }
-        return;
       }
-      if (this.wave === 5 && Run.stage < STAGES) {
-        const mini = this.spawnEnemy(pick(this.wavePool()), true);
-        if (mini) {
-          mini.isMini = true;
-          mini.hp = Math.round(mini.hp * 0.55);
-          mini.maxHp = mini.hp;
-          mini.scale = 1.25;
-          mini.xp = Math.round(mini.xp * 1.5);
-          mini.gold = Math.round(mini.gold * 3);
-        }
-        this.bannerText = "MINI BOSS";
-        guideSay("A champion of the tide approaches — watch the red lines!", "warn");
-        return;
-      }
-      const count = Math.min(30, 5 + Math.floor(this.wave * 1.8) + Math.floor(this.stage / 2));
-      const pool = this.wavePool();
-      for (let i = 0; i < count; i += 1) this.spawnEnemy(pick(pool), false);
     },
 
-    spawnAntichrist() {
-      this.bossPending = true;
-      const heraldRow = Data.getRow("enemies", "NPC_GUIDE_JuanBungo") || finalBossRow();
-      const herald = this.spawnEnemy(heraldRow, true);
-      if (herald) { herald.invulnerable = true; herald.herald = true; }
-      guideSay("So you climbed all thirteen stages to my Throne, wanderer... I confess, I grew fond of you.", "warn");
-      Sfx.play("boss");
-      setTimeout(() => {
-        const idx = this.enemies.indexOf(herald);
-        if (idx >= 0) this.enemies.splice(idx, 1);
-        const boss = this.spawnEnemy(finalBossRow(), true);
-        if (boss) {
-          boss.isFinal = true;
-          boss.ranged = true;
-          boss.maxHp = Math.max(600, Math.round(1400 * this.enemyScale()));
-          boss.hp = boss.maxHp;
-          boss.xp = 600;
-        }
-        guideSay("BEHOLD! The mask falls. I am Juan Bungo — the Antichrist the iron gods prayed to!", "angry");
-        this.waveBannerT = 2.2;
-        this.bannerText = "THE ANTICHRIST";
-        Sfx.play("boss");
-      }, 2600);
+    nextWaveIfCleared() {
+      if (!this.waveActive || this.enemies.length) return;
+      this.waveActive = false;
+      if (this.wave >= WAVES_PER_STAGE) {
+        this.stageClear();
+        return;
+      }
+      this.betweenWaves = true;
+      this.waveDelay = 2.2;
+      Run.save();
     },
 
     enterStage(stage) {
       Run.stage = stage;
       this.stage = stage;
       this.wave = 0;
+      this.waveActive = false;
+      this.betweenWaves = true;
+      this.waveDelay = 1.1;
       this.enemies = [];
       this.projectiles = [];
       this.vfx = [];
-      this.orbs = [];
       this.numbers = [];
       this.totems = [];
-      this.particles = [];
-      this.ambient = [];
-      this.hotbarCooldowns = [];
+      this.telegraphs = [];
+      this.portal = null;
       this.bossPending = false;
-      this.paused = false;
-      this.running = true;
-      this.betweenWaves = true;
-      this.waveDelay = 0.9;
-      this.waveBannerT = 2;
-      this.bannerText = "STAGE " + stage;
-      this.shake = 0;
+      this.normalCd = 0;
+      this.heavyCd = 0;
+      this.dodgeCd = 0;
+      this.buildStage();
       const d = derive();
       this.player.maxHp = d.maxHp;
-      this.player.hp = State.playerHp > 0 ? Math.min(State.playerHp, d.maxHp) : d.maxHp;
-      this.player.x = W / 2;
-      this.player.y = H - 90;
-      this.player.iframes = 1;
-      this.player.statuses = {};
-      last = 0;
-      const canvas = el("arena-canvas");
-      if (canvas && canvas.getContext) this.ctx = canvas.getContext("2d");
-      hideShop();
+      this.player.hp = clamp(State.playerHp || d.maxHp, 1, d.maxHp);
+      this.player.maxMp = Math.round(40 + eff().Spirit * 1.5);
+      this.player.mp = this.player.maxMp;
+      this.player.x = 140;
+      this.player.y = GROUND_Y;
+      this.player.vx = 0;
+      this.player.vy = 0;
+      this.player.iframes = 1.2;
+      this.player.dead = false;
+      this.cam = 0;
+      this.running = true;
+      this.paused = false;
+      this.waveBannerT = 2.0;
+      this.bannerText = "STAGE " + stage + " \u2014 " + (stage >= STAGES ? "THE VIOLET THRONE" : "THE TIDE RISES");
+      State.maxPlayerHp = Math.round(d.maxHp);
+      State.playerHp = Math.round(this.player.hp);
+      State.save();
+      Run.save();
+      showScreen("arena");
       this.refreshHotbar();
       this.refreshHud();
-      showScreen("arena");
-    },
-
-    nextWaveIfCleared() {
-      if (!this.waveActive) return;
-      if (this.paused || this.bossPending) return;
-      if (this.enemies.some((e) => !e.herald)) return;
-      this.waveActive = false;
-      if (this.wave >= WAVES_PER_STAGE) this.stageClear();
-      else { this.betweenWaves = true; this.waveDelay = 1.1; }
+      guideSay(stageDialogue(stage - 1) || stageDialogue(0), "calm");
     },
 
     stageClear() {
@@ -1316,6 +1414,7 @@
       this.player.hp = Math.min(derive().maxHp, this.player.hp + heal);
       State.playerHp = Math.round(this.player.hp);
       Run.save();
+      this.portal = { x: WORLD_W - 160, y: GROUND_Y, pulse: 0 };
       const btn = el("next-room");
       if (btn) btn.style.display = "block";
       guideSay(stageDialogue(Run.stage), "calm");
@@ -1330,6 +1429,8 @@
       this.enterStage(Run.stage + 1);
     },
 
+    /* ---------- hud ---------- */
+
     refreshHud() {
       const acts = { act1: "Mausoleum Shores", act2: "Ironclad Foundries", act3: "Abyssal Ruins", throne: "The Violet Throne" };
       setText("room-label", "STAGE " + this.stage + " \u2014 " + (acts[this.theme()] || ""));
@@ -1340,7 +1441,7 @@
         hpBar.value = Math.max(0, Math.round(this.player.hp));
       }
       setText("hud-hp-text", "HP " + Math.max(0, Math.round(this.player.hp)) + " / " + Math.round(this.player.maxHp)
-        + "  \u00b7  LV " + Run.level + "  \u00b7  XP " + Run.xp + "/" + Run.xpNeed
+        + "  \u00b7  MP " + Math.round(this.player.mp) + "  \u00b7  LV " + Run.level + "  \u00b7  XP " + Run.xp + "/" + Run.xpNeed
         + "  \u00b7  GOLD " + (Run.gold || 0));
       const wpn = State.primaryWeaponRow();
       const hol = State.holsteredWeaponRow();
@@ -1359,86 +1460,101 @@
       bar.textContent = "";
       Run.skills.slice(0, 6).forEach((skillName, i) => {
         const row = DataCache.skills.find((r) => r.Name === skillName);
+        const def = row ? skillDef(row) : null;
         const btn = document.createElement("button");
         btn.className = "hotbar-btn";
-        btn.textContent = (i + 1) + "\n" + (row ? String(row.DisplayName).split(" ")[0].slice(0, 7) : "?");
+        btn.textContent = (i + 1) + ". " + (row ? (row.DisplayName || row.Name) : skillName);
+        btn.title = def ? def.desc : "";
         btn.onclick = () => this.useSkill(i);
         bar.appendChild(btn);
         this.hotbarButtons.push(btn);
       });
     },
 
+    /* ---------- vfx ---------- */
+
     spawnBurst(x, y, color, count, speed) {
-      for (let i = 0; i < (count || 8); i += 1) {
-        const ang = rand(0, Math.PI * 2);
-        const spd = rand(speed * 0.3 || 40, speed || 140);
+      for (let i = 0; i < count; i += 1) {
+        const a = rand(0, Math.PI * 2);
         this.particles.push({
-          x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 40,
+          x, y, vx: Math.cos(a) * rand(40, speed), vy: Math.sin(a) * rand(40, speed) - 60,
           life: rand(0.25, 0.6), max: 0.6, color,
           size: Math.random() < 0.3 ? 3 : 2,
         });
       }
     },
 
-    autoAttack() {
-      if (this.normalCd > 0 || !this.running || this.paused) return;
-      const wpn = State.primaryWeaponRow();
-      if (!wpn) return;
-      const ranged = /Crossbow|Firearm|Alchemical|Bow|Rifle|Flask|Repeating/i.test(Data.weaponTag(wpn));
-      const range = ranged ? 430 : 115;
+    /* ---------- combat ---------- */
+
+    autoAttackStep() {
+      if (!this.autoAttack || this.normalCd > 0) return;
+      const p = this.player;
       let best = null;
-      let bestD = Infinity;
+      let bestD = 1e9;
       for (const e of this.enemies) {
-        if (e.herald) continue;
-        const dd = dist(this.player.x, this.player.y, e.x, e.y);
-        if (dd < range && dd < bestD) { best = e; bestD = dd; }
+        const dd = dist(p.x, p.y, e.x, e.y);
+        if (dd < 250 && dd < bestD) { best = e; bestD = dd; }
       }
-      if (!best) return;
-      this.aimX = best.x;
-      this.aimY = best.y - 10;
-      this.playerAttack(false);
+      if (best) {
+        p.facing = best.x < p.x ? -1 : 1;
+        this.playerAttack(false);
+      }
     },
 
     playerAttack(heavy) {
       if (!this.running || this.paused) return;
-      const d = derive();
       const wpn = State.primaryWeaponRow();
-      if (heavy ? this.heavyCd > 0 : this.normalCd > 0) return;
       const cdBase = heavy ? HEAVY_COOLDOWN : NORMAL_COOLDOWN;
-      const cd = cdBase * Math.max(0.55, 1 - eff().Agility * 0.002);
+      const compat = Rules.evaluateWeaponCompatibility(null, Data.weaponTag(wpn));
+      const cd = cdBase * (compat.cost_multiplier || 1);
+      if (heavy && this.heavyCd > 0) return;
       if (heavy) this.heavyCd = cd; else this.normalCd = cd;
       let dmg = Rules.weaponDamage(wpn, eff()) * (1 + (Run.buffs.attack || 0));
       if (heavy) dmg *= 1.8;
       const element = weaponElement(wpn);
       const tag = Data.weaponTag(wpn);
       const p = this.player;
-      p.facing = this.aimX < p.x ? -1 : 1;
-      p.attackAnim = 0.18;
-      const isRanged = /Crossbow|Firearm|Alchemical|Bow|Rifle|Flask|Repeating/i.test(tag);
+      if (Math.abs(this.aimX - p.x) > 24) p.facing = this.aimX < p.x ? -1 : 1;
+      p.attackAnim = 0.22;
+      const isRanged = /Crossbow|Firearm|Alchemical|Bow|Rifle|Flask|Repeating|Censer/i.test(tag) || this.jobShotKind() !== null;
       if (isRanged) {
-        const ang = Math.atan2(this.aimY - p.y, this.aimX - p.x);
+        const kind = this.jobShotKind();
+        let ang = p.facing > 0 ? 0 : Math.PI;
+        let best = null;
+        let bestD = 1e9;
+        for (const e of this.enemies) {
+          const dd = dist(p.x, p.y - 34, e.x, e.y - 20 * (e.scale || 1));
+          if (dd < 440 && dd < bestD) { best = e; bestD = dd; }
+        }
+        if (best) ang = Math.atan2((best.y - 20 * (best.scale || 1)) - (p.y - 34), best.x - (p.x + p.facing * 20));
+        const spd = 560;
+        const color = element === "Cursed" ? "#b829e3" : element === "Soaked" ? "#3f8fd8" : element === "Bleed" ? "#c84a4a" : "#ffd75e";
         this.projectiles.push({
-          x: p.x, y: p.y - 14, vx: Math.cos(ang) * 520, vy: Math.sin(ang) * 520,
-          dmg, element, fromPlayer: true, life: 1.4,
-          color: element === "Cursed" ? "#b829e3" : element === "Soaked" ? "#3f8fd8" : element === "Bleed" ? "#c84a4a" : "#ffd75e",
+          x: p.x + p.facing * 20, y: p.y - 34, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd,
+          dmg, element, fromPlayer: true, life: 1.5, color, kind, gravity: false,
         });
         Sfx.play("shoot");
       } else {
-        const reach = heavy ? 135 : 105;
-        const arc = heavy ? 150 : 120;
-        const ang = Math.atan2(this.aimY - p.y, this.aimX - p.x);
-        this.vfx.push({ x: p.x + Math.cos(ang) * 30, y: p.y - 10, sprite: "slash", life: 0.18, max: 0.18, rot: ang });
-        const victims = this.enemies.slice();
-        for (const e of victims) {
-          const dd = dist(p.x, p.y, e.x, e.y);
-          if (dd > reach + (e.isBoss ? 30 : 0)) continue;
-          const ea = Math.atan2(e.y - p.y, e.x - p.x);
-          let diff = Math.abs(ea - ang);
-          if (diff > Math.PI) diff = Math.PI * 2 - diff;
-          if (diff < (arc * Math.PI) / 360) this.hitEnemy(e, dmg, element);
+        const reach = heavy ? 118 : 86;
+        const pfx = p.x + p.facing * 26;
+        this.vfx.push({ x: pfx + p.facing * 18, y: p.y - 30, sprite: "slash", life: 0.18, max: 0.18, rot: p.facing > 0 ? 0.3 : Math.PI - 0.3 });
+        for (const e of this.enemies.slice()) {
+          const dd = dist(pfx, p.y - 30, e.x, e.y);
+          if (dd > reach + (e.isBoss ? 34 : 0) + e.scale * 16) continue;
+          if ((e.x - p.x) * p.facing < -12) continue;
+          this.hitEnemy(e, dmg, element);
         }
         Sfx.play(heavy ? "crit" : "hit");
       }
+    },
+
+    jobShotKind() {
+      const id = Run.jobId;
+      if (id === "mage") return "bolt";
+      if (id === "archer") return "arrow";
+      if (id === "priest") return "holy";
+      if (id === "gunslinger") return "bullet";
+      return null;
     },
 
     hitEnemy(enemy, dmg, element) {
@@ -1461,12 +1577,12 @@
       final = Math.max(1, Math.round(final));
       enemy.hp -= final;
       enemy.hitT = 0.15;
-      this.spawnBurst(enemy.x, enemy.y - 14, isCrit ? "#ffd75e" : "#e8e2d2", isCrit ? 10 : 5, 160);
+      this.spawnBurst(enemy.x, enemy.y - 24, isCrit ? "#ffd75e" : "#e8e2d2", isCrit ? 10 : 5, 160);
       if (element === "Soaked" || element === "Cursed" || element === "Bleed" || element === "Scorched" || element === "Shocked") {
         Rules.applyStatusWithCombo(enemy.statuses, element, 1);
       }
       this.numbers.push({
-        x: enemy.x + rand(-8, 8), y: enemy.y - 34,
+        x: enemy.x + rand(-8, 8), y: enemy.y - 44,
         txt: (isCrit ? "!" : "") + final, life: 0.7,
         color: isCrit ? "#ffd75e" : element === "Cursed" ? "#b829e3" : "#ece6d9",
       });
@@ -1480,11 +1596,11 @@
       if (idx < 0) return;
       this.enemies.splice(idx, 1);
       Run.kills += 1;
-      Run.gold += Math.round((enemy.gold || 3) * (enemy.isBoss ? 1 : 1));
+      Run.gold += Math.round(enemy.gold || 3);
       Sfx.play("die");
-      this.spawnBurst(enemy.x, enemy.y - 14, enemy.isBoss ? "#ffd75e" : "#c84a4a", enemy.isBoss ? 26 : 12, 220);
-      this.vfx.push({ x: enemy.x, y: enemy.y - 12, sprite: "curse", life: 0.35, max: 0.35 });
-      if (Math.random() < 0.22) this.orbs.push({ x: enemy.x, y: enemy.y, life: 8 });
+      this.spawnBurst(enemy.x, enemy.y - 24, enemy.isBoss ? "#ffd75e" : "#c84a4a", enemy.isBoss ? 26 : 12, 220);
+      this.vfx.push({ x: enemy.x, y: enemy.y - 16, sprite: "curse", life: 0.35, max: 0.35 });
+      if (Math.random() < 0.22) this.orbs.push({ x: enemy.x, y: enemy.y - 20, life: 8, vy: 0 });
       this.gainXp(enemy.xp);
     },
 
@@ -1517,45 +1633,44 @@
       const wpn = State.primaryWeaponRow();
       const compat = Rules.evaluateWeaponCompatibility(def.tag, Data.weaponTag(wpn));
       const d = derive();
+      const cost = Math.round(10 + def.cd * 1.4);
+      if (this.player.mp < cost) {
+        guideSay("Kulang ang Spirit (MP) para sa rite na iyan.", "warn");
+        return;
+      }
+      this.player.mp -= cost;
       const dmg = Rules.weaponDamage(wpn, eff()) * def.power * (compat.damage_multiplier || 1) * (1 + (Run.buffs.attack || 0));
       this.hotbarCooldowns[slot] = def.cd * (1 + (compat.extra_cooldown || 0)) * (1 - d.cdr);
       Sfx.play("cast");
       const p = this.player;
-      this.vfx.push({ x: p.x, y: p.y - 14, sprite: def.vfx, life: 0.4, max: 0.4 });
-      const ang = Math.atan2(this.aimY - p.y, this.aimX - p.x);
-      const step = (dist_, cap) => {
-        p.x = clamp(p.x + Math.cos(ang) * dist_, 30, W - 30);
-        p.y = clamp(p.y + Math.sin(ang) * dist_, GROUND_TOP + 20, H - 40);
-        if (cap) { p.x = clamp(p.x, 30, W - 30); p.y = clamp(p.y, GROUND_TOP + 20, H - 40); }
-      };
+      this.vfx.push({ x: p.x, y: p.y - 30, sprite: def.vfx, life: 0.4, max: 0.4 });
+      const dir = p.facing;
       if (def.kind === "dash") {
-        step(190, true);
+        p.vx = dir * 620;
+        p.iframes = Math.max(p.iframes, 0.35);
+        this.vfx.push({ x: p.x, y: p.y - 30, sprite: "bolt", life: 0.3, max: 0.3 });
         for (const e of this.enemies.slice()) {
-          if (dist(p.x, p.y, e.x, e.y) < 90) this.hitEnemy(e, dmg, "Lightning");
+          if (dist(p.x, p.y - 30, e.x, e.y) < 100) this.hitEnemy(e, dmg, "Lightning");
         }
       } else if (def.kind === "leap") {
-        step(240, true);
+        p.vy = -JUMP_V * 1.15;
+        p.leapDmg = dmg;
         p.iframes = Math.max(p.iframes, 0.3);
-        for (const e of this.enemies.slice()) {
-          if (dist(p.x, p.y, e.x, e.y) < 130) {
-            e.cd += 1.2;
-            this.hitEnemy(e, dmg, "Physical");
-          }
-        }
       } else if (def.kind === "rain") {
         for (let i = 0; i < 12; i += 1) {
           this.projectiles.push({
-            x: p.x + rand(-40, 40), y: p.y - rand(30, 140),
-            vx: rand(-90, 90), vy: rand(180, 320),
-            dmg: dmg * 0.5, element: "Bleed", fromPlayer: true, life: 1.2, color: "#c84a4a",
+            x: p.x + rand(-120, 120), y: p.y - rand(60, 190),
+            vx: rand(-70, 70), vy: rand(220, 380),
+            dmg: dmg * 0.5, element: "Bleed", fromPlayer: true, life: 1.6, color: "#c84a4a", gravity: false,
           });
         }
       } else if (def.kind === "totem") {
-        this.totems.push({ x: p.x + Math.cos(ang) * 70, y: p.y + Math.sin(ang) * 40, life: 8, pulse: 0, dmg: dmg * 0.6 });
+        const gy = this.groundBelow(p.x, p.y);
+        this.totems.push({ x: p.x + dir * 70, y: gy !== null ? gy : p.y, life: 8, pulse: 0, dmg: dmg * 0.6 });
       } else if (def.kind === "spin") {
         for (const e of this.enemies.slice()) {
-          if (dist(p.x, p.y, e.x, e.y) < 140) {
-            e.x = clamp(e.x + Math.cos(ang) * 40, 20, W - 20);
+          if (dist(p.x, p.y - 30, e.x, e.y) < 150) {
+            e.vx += dir * 160;
             this.hitEnemy(e, dmg, "Physical");
           }
         }
@@ -1564,7 +1679,7 @@
       if (backlash) {
         guideSay("The spirit rebels against the foreign rite! BACKLASH!", "warn");
         this.damagePlayer(backlash.self_damage, true);
-        if (backlash.corrupted) this.vfx.push({ x: p.x, y: p.y - 14, sprite: "curse", life: 0.6, max: 0.6 });
+        if (backlash.corrupted) this.vfx.push({ x: p.x, y: p.y - 30, sprite: "curse", life: 0.6, max: 0.6 });
       }
     },
 
@@ -1585,6 +1700,7 @@
       this.dodgeCd = DODGE_COOLDOWN;
       this.player.iframes = DODGE_IFRAMES;
       this.player.dodgeT = 0.2;
+      this.player.vx = this.player.facing * 560;
       Sfx.play("shoot");
     },
 
@@ -1603,7 +1719,7 @@
       p.hitT = 0.2;
       p.iframes = 0.35;
       this.shake = Math.min(10, this.shake + 4);
-      this.numbers.push({ x: p.x, y: p.y - 40, txt: "-" + Math.round(dmg), life: 0.7, color: "#e52633" });
+      this.numbers.push({ x: p.x, y: p.y - 60, txt: "-" + Math.round(dmg), life: 0.7, color: "#e52633" });
       State.playerHp = Math.max(0, Math.round(p.hp));
       Sfx.play("hurt");
       if (p.hp <= 0) this.gameOver();
@@ -1620,7 +1736,135 @@
       }
     },
 
+    /* ---------- enemy ai ---------- */
+
+    updateEnemy(e, dt) {
+      const p = this.player;
+      e.animT += dt;
+      e.hitT -= dt;
+      e.cd -= dt;
+      e.addCd -= dt;
+      const dx = p.x - e.x;
+      const adx = Math.abs(dx);
+      if (e.flying) {
+        e.y = e.baseY + Math.sin(this.t * 2 + e.bob) * 22;
+        if (adx < 420) {
+          e.x += Math.sign(dx) * e.speed * 0.8 * dt;
+          if (e.cd <= 0 && e.ranged && adx > 60) {
+            e.windup = TELEGRAPH_TIME;
+            e.telegraph = {
+              angle: Math.atan2((p.y - 30) - e.y, p.x - e.x),
+              width: 14, len: 900, t: TELEGRAPH_TIME,
+              sx: e.x, sy: e.y,
+            };
+            e.cd = rand(2.2, 3.4);
+          }
+        }
+        if (e.telegraph) {
+          e.telegraph.t -= dt;
+          if (e.telegraph.t <= 0) {
+            this.projectiles.push({
+              x: e.telegraph.sx, y: e.telegraph.sy,
+              vx: Math.cos(e.telegraph.angle) * 320, vy: Math.sin(e.telegraph.angle) * 320,
+              dmg: e.dmg, element: "Curse", fromPlayer: false, life: 2.4, color: "#b829e3", gravity: false,
+            });
+            e.telegraph = null;
+          }
+        }
+        if (adx < 46 && Math.abs(p.y - 30 - e.y) < 60 && e.addCd <= 0) {
+          this.damagePlayer(e.dmg, false, e.isBoss);
+          e.addCd = 0.9;
+        }
+        return;
+      }
+      const skin = e.skin || {};
+      if (skin.kind === "slime") {
+        if (e.onGround) {
+          e.vx *= 0.86;
+          if (e.cd <= 0) {
+            e.vy = -rand(360, 470);
+            e.vx = Math.sign(dx) * rand(70, 130);
+            e.cd = rand(0.9, 1.5);
+          }
+        }
+      } else {
+        const aggro = e.isBoss ? 900 : 420;
+        if (adx < aggro && Math.abs(p.y - e.y) < 190) {
+          const stop = e.ranged && !e.isBoss ? 210 : 40;
+          if (adx > stop) e.x += Math.sign(dx) * e.speed * dt;
+          e.facing = Math.sign(dx) || e.facing || 1;
+        } else if (!e.chill) {
+          e.x += (e.facing || 1) * e.speed * 0.4 * dt;
+        }
+        if (e.isBoss && e.phase === 1 && e.hp < e.maxHp * 0.5) {
+          e.phase = 2;
+          e.speed *= 1.25;
+          guideSay("The boss burns with fury \u2014 the air turns violet!", "warn");
+        }
+        if (e.cd <= 0 && adx < (e.isBoss ? 620 : 360)) {
+          e.windup = TELEGRAPH_TIME;
+          e.telegraph = {
+            angle: Math.atan2((p.y - 30) - (e.y - 30), p.x - e.x),
+            width: e.isBoss ? 22 : 12, len: 900, t: TELEGRAPH_TIME,
+            sx: e.x, sy: e.y - 30,
+          };
+          e.cd = e.isBoss ? rand(1.8, 2.6) : rand(2.4, 3.6);
+        }
+        if (e.telegraph) {
+          e.telegraph.t -= dt;
+          if (e.telegraph.t <= 0) {
+            const n = e.isBoss ? 3 : 1;
+            for (let i = 0; i < n; i += 1) {
+              const spread = (i - (n - 1) / 2) * 0.16;
+              this.projectiles.push({
+                x: e.telegraph.sx, y: e.telegraph.sy,
+                vx: Math.cos(e.telegraph.angle + spread) * 320, vy: Math.sin(e.telegraph.angle + spread) * 320,
+                dmg: e.dmg, element: e.phase >= 2 ? "Scorched" : "Physical",
+                fromPlayer: false, life: 2.2, color: e.phase >= 2 ? "#e8922d" : "#b829e3", gravity: false, boss: e.isBoss,
+              });
+            }
+            e.telegraph = null;
+          }
+        }
+        if (adx < 56 && Math.abs(p.y - e.y) < 70 && e.addCd <= 0 && e.windup <= 0) {
+          this.damagePlayer(e.dmg, false, e.isBoss);
+          e.addCd = 1.0;
+        }
+      }
+      e.vy += GRAVITY * dt;
+      const prevY = e.y;
+      e.x += e.vx * dt;
+      e.y += e.vy * dt;
+      let landY = null;
+      for (const pf of this.platforms) {
+        if (e.x < pf.x - 6 || e.x > pf.x + pf.w + 6) continue;
+        if (prevY <= pf.y + 4 && e.y >= pf.y) {
+          if (landY === null || pf.y < landY) landY = pf.y;
+        }
+      }
+      if (landY !== null) {
+        if (skin.kind === "slime" && e.vy > 240) this.spawnBurst(e.x, landY, "#9fd8fa", 4, 90);
+        e.y = landY;
+        e.vy = 0;
+        e.onGround = true;
+      } else {
+        e.onGround = false;
+      }
+      if (!e.isBoss) {
+        const pf = this.platforms.find((pl) => e.x >= pl.x && e.x <= pl.x + pl.w && Math.abs(pl.y - e.y) < 8 && !pl.ground);
+        if (pf) {
+          if (e.x < pf.x + 12) e.facing = 1;
+          if (e.x > pf.x + pf.w - 12) e.facing = -1;
+        }
+      }
+      e.x = clamp(e.x, 40, WORLD_W - 40);
+    },
+
+    /* ---------- update ---------- */
+
     update(dt) {
+      if (!this.running) return;
+      this.t += dt;
       const p = this.player;
       const d = derive();
       p.iframes -= dt;
@@ -1632,433 +1876,512 @@
       this.dodgeCd -= dt;
       this.waveBannerT -= dt;
       this.shake = Math.max(0, this.shake - dt * 22);
+      p.mp = Math.min(p.maxMp, p.mp + 5 * dt);
       for (let i = 0; i < this.hotbarCooldowns.length; i += 1) {
         if (this.hotbarCooldowns[i] > 0) this.hotbarCooldowns[i] = Math.max(0, this.hotbarCooldowns[i] - dt);
       }
-      let mx = 0;
-      let my = 0;
       const k = this.keys;
-      if (k.KeyA || k.ArrowLeft) mx -= 1;
-      if (k.KeyD || k.ArrowRight) mx += 1;
-      if (k.KeyW || k.ArrowUp) my -= 1;
-      if (k.KeyS || k.ArrowDown) my += 1;
-      const anim = this.pAnim || (this.pAnim = { dir: 0, t: 0, moving: false });
-      if (mx || my) {
-        const len = Math.hypot(mx, my);
-        const spd = d.speed * (p.dodgeT > 0 ? 2.4 : 1);
-        p.x = clamp(p.x + (mx / len) * spd * dt, 30, W - 30);
-        p.y = clamp(p.y + (my / len) * spd * dt, GROUND_TOP + 20, H - 40);
-        if (!mx) p.facing = 0;
-        else p.facing = mx > 0 ? 1 : -1;
-        anim.moving = true;
-        anim.t += dt;
-        anim.dir = Math.abs(mx) > Math.abs(my) ? (mx > 0 ? 2 : 1) : (my > 0 ? 0 : 3);
-      } else if (anim) {
-        anim.moving = false;
-        anim.t = 0;
+      const left = k.ArrowLeft || k.KeyA;
+      const right = k.ArrowRight || k.KeyD;
+      const down = k.ArrowDown || k.KeyS;
+      const jumpKey = k.Space || k.ArrowUp || k.KeyW;
+      let mx = 0;
+      if (left) mx -= 1;
+      if (right) mx += 1;
+      p.vx = mx * d.speed * (p.dodgeT > 0 ? 2.2 : 1) || p.vx * (p.onGround ? 0 : 0.98);
+      if (mx) { p.facing = mx; p.animT += dt; p.moving = true; } else { p.moving = false; p.animT += dt * 0.4; }
+      if (p.dodgeT > 0 && !mx) p.vx = p.facing * 620;
+      if (jumpKey && !this.jumpHeld) {
+        if (down && p.onGround) {
+          const cur = this.platforms.find((pf) => Math.abs(pf.y - p.y) < 3);
+          if (cur && !cur.ground) p.dropT = 0.22;
+        } else if (p.onGround) {
+          p.vy = -JUMP_V;
+          Sfx.play("jump");
+        }
       }
-      if (p.facing === 0) p.facing = this.aimX < p.x ? -1 : 1;
-      for (let i = this.projectiles.length - 1; i >= 0; i -= 1) {
-        const pr = this.projectiles[i];
+      this.jumpHeld = !!jumpKey;
+      p.dropT -= dt;
+      p.vy += GRAVITY * dt;
+      const prevY = p.y;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      let landed = false;
+      if (p.vy >= 0 && p.dropT <= 0) {
+        let landY = null;
+        for (const pf of this.platforms) {
+          if (p.x < pf.x - 14 || p.x > pf.x + pf.w + 14) continue;
+          if (prevY <= pf.y + 4 && p.y >= pf.y) {
+            if (landY === null || pf.y < landY) landY = pf.y;
+          }
+        }
+        if (landY !== null) {
+          p.y = landY;
+          p.vy = 0;
+          p.onGround = true;
+          landed = true;
+        }
+      }
+      if (!landed) p.onGround = false;
+      if (p.onGround && p.leapDmg) {
+        const dmg = p.leapDmg;
+        p.leapDmg = 0;
+        this.shake = Math.min(12, this.shake + 8);
+        this.spawnBurst(p.x, p.y, "#e8922d", 18, 240);
+        for (const e of this.enemies.slice()) {
+          if (dist(p.x, p.y - 30, e.x, e.y) < 140) {
+            e.cd = Math.max(e.cd, 1.2);
+            this.hitEnemy(e, dmg, "Physical");
+          }
+        }
+      }
+      p.x = clamp(p.x, 30, WORLD_W - 30);
+      if (p.y > H + 120) {
+        p.x = clamp(p.x - 60, 30, WORLD_W - 30);
+        p.y = 120;
+        p.vy = 0;
+        this.damagePlayer(4, true);
+      }
+      this.autoAttackStep();
+      for (const e of this.enemies.slice()) this.updateEnemy(e, dt);
+      for (const pr of this.projectiles.slice()) {
+        if (pr.gravity) pr.vy += GRAVITY * 0.4 * dt;
         pr.x += pr.vx * dt;
         pr.y += pr.vy * dt;
         pr.life -= dt;
-        let dead = pr.life <= 0 || pr.x < 0 || pr.x > W || pr.y < 0 || pr.y > H;
-        if (!dead && pr.fromPlayer) {
-          for (const e of this.enemies.slice()) {
-            if (dist(pr.x, pr.y, e.x, e.y - 10) < 22 * e.scale + 8) {
+        if (pr.x < -40 || pr.x > WORLD_W + 40 || pr.y > H + 60 || pr.y < -80) pr.life = 0;
+        if (pr.fromPlayer) {
+          for (const e of this.enemies) {
+            if (dist(pr.x, pr.y, e.x, e.y - 30 * e.scale) < 34 + e.scale * 14) {
               this.hitEnemy(e, pr.dmg, pr.element);
-              dead = true;
+              this.spawnBurst(pr.x, pr.y, pr.color, 5, 120);
+              pr.life = 0;
               break;
             }
           }
-        } else if (!dead) {
-          if (dist(pr.x, pr.y, p.x, p.y - 10) < 20) {
-            this.damagePlayer(pr.dmg, false, pr.boss);
-            dead = true;
+        } else if (dist(pr.x, pr.y, p.x, p.y - 30) < 30) {
+          this.damagePlayer(pr.dmg, false, pr.boss);
+          this.spawnBurst(pr.x, pr.y, pr.color, 5, 120);
+          pr.life = 0;
+        }
+      }
+      this.projectiles = this.projectiles.filter((pr) => pr.life > 0);
+      for (const to of this.totems.slice()) {
+        to.life -= dt;
+        to.pulse += dt;
+        if (to.pulse >= 0.8) {
+          to.pulse = 0;
+          for (const e of this.enemies) {
+            if (dist(to.x, to.y - 30, e.x, e.y - 20) < 170) this.hitEnemy(e, to.dmg, "Cursed");
           }
         }
-        if (dead) this.projectiles.splice(i, 1);
       }
-      for (let i = this.orbs.length - 1; i >= 0; i -= 1) {
-        const orb = this.orbs[i];
-        orb.life -= dt;
-        const dd = dist(orb.x, orb.y, p.x, p.y);
-        if (dd < 150) {
-          orb.x += ((p.x - orb.x) / dd) * 220 * dt;
-          orb.y += ((p.y - orb.y) / dd) * 220 * dt;
+      this.totems = this.totems.filter((to) => to.life > 0);
+      for (const v of this.vfx) v.life -= dt;
+      this.vfx = this.vfx.filter((v) => v.life > 0);
+      for (const o of this.orbs.slice()) {
+        o.life -= dt;
+        const dd = dist(o.x, o.y, p.x, p.y - 30);
+        if (dd < 90) {
+          o.x += (p.x - o.x) * 4 * dt;
+          o.y += (p.y - 30 - o.y) * 4 * dt;
         }
-        if (dd < 24) {
-          p.hp = Math.min(d.maxHp, p.hp + 12);
-          this.numbers.push({ x: p.x, y: p.y - 44, txt: "+12", life: 0.6, color: "#27D99B" });
-          this.orbs.splice(i, 1);
-        } else if (orb.life <= 0) this.orbs.splice(i, 1);
-      }
-      for (let i = this.totems.length - 1; i >= 0; i -= 1) {
-        const totem = this.totems[i];
-        totem.life -= dt;
-        totem.pulse -= dt;
-        if (totem.pulse <= 0) {
-          totem.pulse = 0.9;
-          for (const e of this.enemies.slice()) {
-            if (dist(totem.x, totem.y, e.x, e.y) < 150) this.hitEnemy(e, totem.dmg, "Curse");
-          }
-          p.hp = Math.min(d.maxHp, p.hp + 3);
+        if (dd < 26) {
+          o.life = 0;
+          this.player.hp = Math.min(d.maxHp, this.player.hp + d.maxHp * 0.05);
+          this.player.mp = Math.min(this.player.maxMp, this.player.mp + 8);
+          Sfx.play("card");
         }
-        if (totem.life <= 0) this.totems.splice(i, 1);
       }
-      for (let i = this.vfx.length - 1; i >= 0; i -= 1) {
-        this.vfx[i].life -= dt;
-        if (this.vfx[i].life <= 0) this.vfx.splice(i, 1);
-      }
-      for (let i = this.numbers.length - 1; i >= 0; i -= 1) {
-        const n = this.numbers[i];
-        n.life -= dt;
-        n.y -= 34 * dt;
-        if (n.life <= 0) this.numbers.splice(i, 1);
-      }
-      for (let i = this.particles.length - 1; i >= 0; i -= 1) {
-        const pt = this.particles[i];
+      this.orbs = this.orbs.filter((o) => o.life > 0);
+      for (const n of this.numbers) { n.life -= dt; n.y -= 34 * dt; }
+      this.numbers = this.numbers.filter((n) => n.life > 0);
+      for (const pt of this.particles) {
         pt.life -= dt;
+        pt.vy += 300 * dt;
         pt.x += pt.vx * dt;
         pt.y += pt.vy * dt;
-        pt.vy += 260 * dt;
-        if (pt.life <= 0) this.particles.splice(i, 1);
       }
-      const amColors = { act1: "#9fd8fa", act2: "#e8922d", act3: "#b829e3", throne: "#e52633" };
-      if (this.ambient.length < 42 && Math.random() < 0.4) {
+      this.particles = this.particles.filter((pt) => pt.life > 0);
+      if (this.ambient.length < 36 && Math.random() < 0.35) {
+        const amColors = { act1: "#9fd8fa", act2: "#e8922d", act3: "#b829e3", throne: "#e52633" };
         this.ambient.push({
-          x: rand(0, W), y: rand(GROUND_TOP - 170, H - 20),
-          vx: rand(-6, 10), vy: rand(-14, -5),
+          x: rand(this.cam - 40, this.cam + W + 40),
+          y: rand(GROUND_Y - 240, H - 20),
+          vx: rand(-8, 14), vy: rand(-16, -5),
           size: Math.random() < 0.2 ? 2 : 1,
-          alpha: rand(0.15, 0.5), tw: rand(0, 6.28),
+          alpha: rand(0.12, 0.42),
+          tw: rand(0, 6.28),
           color: amColors[this.theme()] || "#ece6d9",
         });
       }
-      for (let i = this.ambient.length - 1; i >= 0; i -= 1) {
-        const am = this.ambient[i];
-        am.tw += dt * 2.4;
-        am.x += (am.vx + Math.sin(am.tw) * 6) * dt;
+      for (const am of this.ambient) {
+        am.x += am.vx * dt;
         am.y += am.vy * dt;
-        if (am.y < GROUND_TOP - 190 || am.x < -10 || am.x > W + 10) this.ambient.splice(i, 1);
+        am.tw += dt * 2;
+        if (am.y < GROUND_Y - 260) am.y = H - 10;
+        if (am.x < this.cam - 60) am.x = this.cam + W + 40;
+        if (am.x > this.cam + W + 60) am.x = this.cam - 40;
       }
-      for (const e of this.enemies.slice()) this.updateEnemy(e, dt);
-      this.autoAttack();
-      if (this.betweenWaves && !this.paused && this.running) {
+      if (this.portal) {
+        this.portal.pulse += dt;
+        if (dist(p.x, p.y - 30, this.portal.x, this.portal.y - 50) < 70) this.advanceStage();
+      }
+      if (this.npc) {
+        this.npc.talkT -= dt;
+        if (dist(p.x, p.y - 30, this.npc.x, GROUND_Y - 40) < 90 && (k.KeyE || k.KeyF) && this.npc.talkT <= 0) {
+          this.npc.talkT = 4;
+          guideSay(stageDialogue(this.stage - 1) || "Juan Bungo: The tide remembers, wanderer. Keep moving.", "calm");
+        }
+      }
+      if (this.betweenWaves && !this.paused) {
         this.waveDelay -= dt;
         if (this.waveDelay <= 0) this.spawnWave();
       }
       this.nextWaveIfCleared();
-      this.refreshHud();
+      const targetCam = clamp(p.x - W / 2, 0, WORLD_W - W);
+      this.cam += (targetCam - this.cam) * Math.min(1, dt * 7);
+      if (this.waveBannerT > -1e8 && (this.t * 60 | 0) % 12 === 0) this.refreshHud();
     },
 
-    updateEnemy(e, dt) {
-      if (e.hitT > 0) e.hitT -= dt;
-      e.bob += dt * 3;
-      for (const key of Object.keys(e.statuses)) {
-        e.statuses[key] -= dt;
-        if (e.statuses[key] <= 0) delete e.statuses[key];
-      }
-      const p = this.player;
-      const dd = dist(e.x, e.y, p.x, p.y);
-      if (e.isFinal) {
-        const ratio = e.hp / e.maxHp;
-        e.phase = ratio > 0.6 ? 1 : ratio > 0.3 ? 2 : 3;
-        e.addCd -= dt;
-        if (e.phase >= 2 && e.addCd <= 0 && this.enemies.length < 6) {
-          e.addCd = 5;
-          this.spawnEnemy("E_Aswang_Stalker", false);
-          guideSay("The throne calls its thralls!", "angry");
-        }
-        if (e.cd > 0) {
-          e.cd -= dt;
-        } else if (e.windup > 0) {
-          e.windup -= dt;
-          if (e.windup <= 0) {
-            const base = Math.atan2(p.y - e.y, p.x - e.x);
-            const shots = 2 + e.phase;
-            for (let i = 0; i < shots; i += 1) {
-              const spread = (i - (shots - 1) / 2) * 0.22;
-              this.projectiles.push({
-                x: e.x, y: e.y - 14, vx: Math.cos(base + spread) * 300, vy: Math.sin(base + spread) * 300,
-                dmg: e.dmg, element: e.phase >= 3 ? "Scorched" : "Curse", fromPlayer: false,
-                life: 2.4, color: e.phase >= 3 ? "#e8922d" : "#b829e3",
-              });
-            }
-            e.cd = Math.max(0.8, 2.4 - e.phase * 0.4);
-          }
-        } else {
-          e.windup = TELEGRAPH_TIME;
-          e.telegraph = { angle: Math.atan2(p.y - e.y, p.x - e.x), length: 430, width: 26 };
-        }
-        if (dd > 220) {
-          e.x += ((p.x - e.x) / dd) * e.speed * dt;
-          e.y += ((p.y - e.y) / dd) * e.speed * dt * 0.5;
-        }
-        return;
-      }
-      const aggro = e.isBoss ? 9999 : 760;
-      if (dd > aggro) return;
-      if (e.windup > 0) {
-        e.windup -= dt;
-        if (e.windup <= 0) {
-          const tele = e.telegraph || { angle: Math.atan2(p.y - e.y, p.x - e.x), length: 95, width: 26 };
-          if (e.ranged && dd < 430) {
-            this.projectiles.push({
-              x: e.x, y: e.y - 12, vx: Math.cos(tele.angle) * 300, vy: Math.sin(tele.angle) * 300,
-              dmg: e.dmg, element: /Hexer|Penanggalan/.test(e.row.Name) ? "Curse" : "Physical",
-              fromPlayer: false, life: 2, color: "#b829e3", boss: e.isBoss,
-            });
-            e.cd = 2.2;
-          } else if (lineHit(e.x, e.y - 8, tele.angle, tele.length + 15, p.x, p.y, 30)) {
-            this.damagePlayer(e.dmg, false, e.isBoss);
-            const d = derive();
-            if (d.thorns > 0) this.hitEnemy(e, d.thorns, "Physical");
-            e.cd = 1.1;
-          } else {
-            e.cd = 0.6;
-          }
-          e.telegraph = null;
-        }
-        return;
-      }
-      if (e.cd > 0) {
-        e.cd -= dt;
-        return;
-      }
-      if (e.ranged && dd < 430 && dd > 120) {
-        e.windup = TELEGRAPH_TIME;
-        e.telegraph = { angle: Math.atan2(p.y - e.y, p.x - e.x), length: 430, width: 26 };
-        return;
-      }
-      if (dd < 120) {
-        e.windup = TELEGRAPH_TIME;
-        e.telegraph = { angle: Math.atan2(p.y - e.y, p.x - e.x), length: 95, width: 26 };
-        return;
-      }
-      const step = e.speed * dt;
-      e.x += ((p.x - e.x) / dd) * step;
-      e.y += ((p.y - e.y) / dd) * step * 0.6;
-      e.x = clamp(e.x, 20, W - 20);
-      e.y = clamp(e.y, GROUND_TOP + 20, H - 40);
+    /* ---------- draw ---------- */
+
+    bgKey() {
+      const act = this.theme();
+      if (act === "act1") return "bg_n";
+      if (act === "act2") return "bg_a";
+      return "bg_w";
     },
 
     draw() {
-      const ctx = this.ctx;
-      if (!ctx || typeof ctx.clearRect !== "function") return;
-      const theme = this.theme();
+      const c = this.ctx || (typeof el === "function" ? el("arena-canvas") : null);
+      const ctx = c && c.getContext ? c.getContext("2d") : null;
+      if (!ctx) return;
+      this.ctx = ctx;
+      const cam = Math.round(this.cam);
+      const p = this.player;
       ctx.save();
+      if (typeof ctx.setTransform === "function") ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, W, H);
       if (this.shake > 0) ctx.translate(rand(-this.shake, this.shake) * 0.5, rand(-this.shake, this.shake) * 0.5);
-      ctx.fillStyle = "#0b0d14";
-      ctx.fillRect(0, 0, W, H);
-      const backdrop = (Forge.backdrops || {})[theme];
-      if (backdrop && backdrop.far) {
-        const px = this.player ? this.player.x : W / 2;
-        const drift = (W / 2 - px) * 0.03 + Math.sin(performance.now() / 5200) * 7;
-        ctx.drawImage(backdrop.far, Math.round(drift * 0.3) - 20, 0, W + 40, 220);
-        ctx.drawImage(backdrop.mid, Math.round(drift * 0.6) - 20, 0, W + 40, 220);
-        if (backdrop.rays) {
-          if (typeof ctx.globalCompositeOperation === "string") {
-            ctx.globalCompositeOperation = "screen";
-            ctx.drawImage(backdrop.rays, 0, 0);
-            ctx.globalCompositeOperation = "source-over";
-          } else {
-            ctx.drawImage(backdrop.rays, 0, 0);
-          }
+      const bgReady = Gandalf.ready && Gandalf.img(this.bgKey() + "5");
+      if (bgReady) {
+        const depths = [["5", 0.12], ["3", 0.32], ["1", 0.55]];
+        for (const [suffix, depth] of depths) {
+          const img = Gandalf.img(this.bgKey() + suffix);
+          if (!img) continue;
+          const dh = H;
+          const dw = Math.round(img.naturalWidth * (dh / img.naturalHeight));
+          let ox = -((cam * depth) % dw);
+          if (ox > 0) ox -= dw;
+          for (let x = ox; x < W; x += dw) ctx.drawImage(img, x, 0, dw, dh);
         }
-        ctx.drawImage(backdrop.near, Math.round(drift) - 20, 0, W + 40, 220);
-      } else if (backdrop) {
-        ctx.drawImage(backdrop, 0, 0, W, 220);
-      }
-      const tile = (Forge.tiles || {})[theme];
-      if (tile) {
-        const rowsN = 6;
-        const rowH = (H - GROUND_TOP) / rowsN;
-        for (let r = 0; r < rowsN; r += 1) {
-          const y = GROUND_TOP + r * rowH;
-          const ts = 58 + r * 10;
-          for (let x = -20; x < W + ts; x += ts) {
-            ctx.drawImage(tile, 0, 0, 32, 32, Math.round(x), Math.round(y), Math.round(ts), Math.round(rowH) + 1);
-          }
-        }
+        ctx.fillStyle = "rgba(12,10,22,0.28)";
+        ctx.fillRect(0, 0, W, H);
       } else {
-        ctx.fillStyle = "#1d2a26";
-        ctx.fillRect(0, GROUND_TOP, W, H - GROUND_TOP);
-      }
-      const drawables = this.enemies.slice();
-      drawables.push({ isPlayer: true, x: this.player.x, y: this.player.y });
-      drawables.sort((a, b) => a.y - b.y);
-      for (const d of drawables) {
-        if (d.isPlayer) this.drawPlayer(ctx);
-        else this.drawEnemy(ctx, d);
-      }
-      for (const totem of this.totems) {
-        ctx.fillStyle = "#3a2a55";
-        ctx.fillRect(totem.x - 4, totem.y - 34, 8, 34);
-        ctx.fillStyle = "#b829e3";
-        ctx.beginPath();
-        ctx.arc(totem.x, totem.y - 40, 7, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      for (const pr of this.projectiles) {
-        ctx.globalAlpha = 0.35;
-        ctx.fillStyle = pr.color;
-        ctx.fillRect(Math.round(pr.x - pr.vx * 0.03) - 4, Math.round(pr.y - pr.vy * 0.03) - 4, 8, 8);
-        ctx.globalAlpha = 1;
-        ctx.fillRect(Math.round(pr.x) - 3, Math.round(pr.y) - 3, 6, 6);
-      }
-      for (const pt of this.particles) {
-        ctx.globalAlpha = Math.max(0, Math.min(1, pt.life / pt.max));
-        ctx.fillStyle = pt.color;
-        ctx.fillRect(Math.round(pt.x), Math.round(pt.y), pt.size, pt.size);
-        ctx.globalAlpha = 1;
+        const g = typeof ctx.createLinearGradient === "function" ? ctx.createLinearGradient(0, 0, 0, H) : null;
+        if (g && typeof g.addColorStop === "function") {
+          g.addColorStop(0, "#141826");
+          g.addColorStop(0.6, "#1c2030");
+          g.addColorStop(1, "#10121c");
+          ctx.fillStyle = g;
+        } else {
+          ctx.fillStyle = "#141826";
+        }
+        ctx.fillRect(0, 0, W, H);
       }
       for (const am of this.ambient) {
-        ctx.globalAlpha = Math.max(0, Math.min(0.8, am.alpha * (0.6 + 0.4 * Math.sin(am.tw)))) * 0.8;
+        ctx.globalAlpha = am.alpha * (0.6 + 0.4 * Math.sin(am.tw));
         ctx.fillStyle = am.color;
-        ctx.fillRect(Math.round(am.x), Math.round(am.y), am.size, am.size);
-        ctx.globalAlpha = 1;
+        ctx.fillRect(am.x - cam, am.y, am.size, am.size);
       }
-      for (const orb of this.orbs) {
-        ctx.fillStyle = "#27D99B";
+      ctx.globalAlpha = 1;
+      const tileTop = Gandalf.sheet ? Gandalf.sheet("tile_floor") : null;
+      for (const pf of this.platforms) {
+        const px = pf.x - cam;
+        if (px > W || px + pf.w < 0) continue;
+        if (tileTop && tileTop.naturalWidth) {
+          for (let x = 0; x < pf.w; x += TILE) {
+            ctx.drawImage(tileTop, 48, 0, TILE, TILE, px + x, pf.y, TILE, TILE);
+            if (pf.ground) {
+              for (let y = pf.y + TILE; y < H; y += TILE) {
+                ctx.drawImage(tileTop, 48, TILE, TILE, TILE, px + x, y, TILE, TILE);
+              }
+            }
+          }
+        } else {
+          ctx.fillStyle = pf.ground ? "#2a2620" : "#35302a";
+          ctx.fillRect(px, pf.y, pf.w, pf.ground ? H - pf.y : 14);
+          ctx.fillStyle = "#4d6b3a";
+          ctx.fillRect(px, pf.y, pf.w, 5);
+        }
+      }
+      if (this.portal) {
+        const po = this.portal;
+        const pulse = 1 + Math.sin(po.pulse * 3) * 0.12;
+        ctx.save();
+        ctx.translate(po.x - cam, po.y - 60);
+        ctx.scale(pulse, 1 / pulse);
+        const grad = typeof ctx.createRadialGradient === "function" ? ctx.createRadialGradient(0, 0, 4, 0, 0, 52) : null;
+        if (grad && typeof grad.addColorStop === "function") {
+          grad.addColorStop(0, "rgba(184,41,227,0.95)");
+          grad.addColorStop(0.55, "rgba(120,26,170,0.55)");
+          grad.addColorStop(1, "rgba(60,12,90,0)");
+          ctx.fillStyle = grad;
+        } else {
+          ctx.fillStyle = "rgba(184,41,227,0.7)";
+        }
         ctx.beginPath();
-        ctx.arc(orb.x, orb.y - Math.sin(orb.life * 4) * 3, 5, 0, Math.PI * 2);
+        ctx.ellipse(0, 0, 34, 58, 0, 0, Math.PI * 2);
         ctx.fill();
+        ctx.restore();
+      }
+      if (this.npc) {
+        this.drawRig(ctx, "g_guide", this.npc.x - cam, GROUND_Y, 1, 0, 0, false, 1.15);
+        ctx.fillStyle = "#9fd8fa";
+        ctx.font = "10px monospace";
+        ctx.textAlign = "center";
+        ctx.fillText("JUAN BUNGO  [E]", this.npc.x - cam, GROUND_Y - 116);
+        ctx.textAlign = "left";
+      }
+      for (const e of this.enemies) this.drawEnemy(ctx, e, cam);
+      this.drawPlayer(ctx, cam);
+      for (const to of this.totems) {
+        const tx = to.x - cam;
+        ctx.strokeStyle = "rgba(184,41,227," + (0.5 + Math.sin(to.pulse * 6) * 0.2) + ")";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(tx - 10, to.y - 44, 20, 44);
+        ctx.fillStyle = "rgba(184,41,227,0.18)";
+        ctx.fillRect(tx - 10, to.y - 44, 20, 44);
+      }
+      for (const pr of this.projectiles) {
+        ctx.fillStyle = pr.color;
+        if (pr.kind === "arrow") {
+          ctx.fillRect(pr.x - cam - 8, pr.y - 1, 16, 2);
+        } else if (pr.kind === "bullet") {
+          ctx.fillRect(pr.x - cam - 4, pr.y - 1, 8, 2);
+        } else {
+          ctx.beginPath();
+          ctx.arc(pr.x - cam, pr.y, 4, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
       for (const v of this.vfx) {
-        const sprite = (Forge.sprites.vfx || {})[v.sprite];
-        if (!sprite) continue;
-        const t = 1 - v.life / (v.max || 0.4);
-        ctx.globalAlpha = Math.max(0, 1 - t);
-        const size = 30 + t * 40;
-        ctx.drawImage(sprite, Math.round(v.x - size / 2), Math.round(v.y - size / 2), Math.round(size), Math.round(size));
+        const spr = (Forge.sprites.vfx || {})[v.sprite];
+        if (spr && typeof ctx.drawImage === "function") {
+          const a = v.life / v.max;
+          ctx.globalAlpha = a;
+          ctx.drawImage(spr, v.x - cam - 30, v.y - 30, 60, 60);
+          ctx.globalAlpha = 1;
+        }
+      }
+      for (const o of this.orbs) {
+        ctx.fillStyle = "#9fd8fa";
+        ctx.globalAlpha = 0.85;
+        ctx.beginPath();
+        ctx.arc(o.x - cam, o.y, 4, 0, Math.PI * 2);
+        ctx.fill();
         ctx.globalAlpha = 1;
       }
-      ctx.font = "bold 13px 'Courier New',monospace";
-      ctx.textAlign = "center";
+      for (const pt of this.particles) {
+        ctx.globalAlpha = Math.max(0, pt.life / pt.max);
+        ctx.fillStyle = pt.color;
+        ctx.fillRect(pt.x - cam, pt.y, pt.size, pt.size);
+      }
+      ctx.globalAlpha = 1;
       for (const n of this.numbers) {
-        ctx.globalAlpha = Math.min(1, n.life * 2);
         ctx.fillStyle = n.color;
-        ctx.fillText(n.txt, Math.round(n.x), Math.round(n.y));
-        ctx.globalAlpha = 1;
+        ctx.font = "bold 13px monospace";
+        ctx.textAlign = "center";
+        ctx.fillText(n.txt, n.x - cam, n.y);
+        ctx.textAlign = "left";
       }
-      if (backdrop && backdrop.vignette) ctx.drawImage(backdrop.vignette, 0, 0);
       if (this.waveBannerT > 0) {
         ctx.globalAlpha = Math.min(1, this.waveBannerT);
-        ctx.fillStyle = "#e8922d";
-        ctx.font = "bold 42px 'Courier New',monospace";
-        ctx.fillText(this.bannerText, W / 2, 130);
+        ctx.fillStyle = "#ece6d9";
+        ctx.font = "bold 30px Georgia, serif";
+        ctx.textAlign = "center";
+        ctx.fillText(this.bannerText, W / 2, 110);
+        ctx.textAlign = "left";
         ctx.globalAlpha = 1;
       }
+      this.drawHud(ctx, cam);
       ctx.restore();
     },
 
-    drawPlayer(ctx) {
+    drawHud(ctx, cam) {
       const p = this.player;
-      if (p.iframes > 0 && Math.floor(p.iframes * 20) % 2 === 0 && p.dodgeT <= 0) return;
-      const sprite = Forge.sprites.player;
-      if (!sprite) return;
-      ctx.fillStyle = "rgba(0,0,0,0.4)";
-      ctx.beginPath();
-      ctx.ellipse(p.x, p.y + 4, 14, 5, 0, 0, Math.PI * 2);
-      ctx.fill();
-      const bob = Math.sin(performance.now() / 240) * 2;
-      if (p.hitT > 0 && typeof ctx.filter === "string") ctx.filter = "brightness(2.2) saturate(0.4)";
-      const sheet = Forge.sprites.playerSheet;
-      if (sheet) {
-        const anim = this.pAnim || { dir: 0, t: 0, moving: false };
-        let row = 0;
-        let frame = 0;
-        if (p.attackAnim > 0) {
-          row = 4;
-          frame = Math.min(7, Math.floor((1 - p.attackAnim / 0.18) * 8));
-        } else if (anim.moving) {
-          row = anim.dir;
-          frame = Math.floor(anim.t * 11) % 8;
+      ctx.fillStyle = "rgba(18,16,26,0.92)";
+      ctx.fillRect(0, H - 52, W, 52);
+      ctx.fillStyle = "#2b3247";
+      ctx.fillRect(0, H - 52, W, 2);
+      ctx.font = "bold 12px monospace";
+      ctx.fillStyle = "#ece6d9";
+      ctx.fillText("LV " + Run.level + "  " + (Run.jobId || "").toUpperCase(), 16, H - 36);
+      ctx.fillStyle = "#3a1520";
+      ctx.fillRect(150, H - 44, 300, 12);
+      ctx.fillStyle = "#e52633";
+      ctx.fillRect(150, H - 44, 300 * clamp(p.hp / Math.max(1, p.maxHp), 0, 1), 12);
+      ctx.fillStyle = "#ffb3bd";
+      ctx.font = "10px monospace";
+      ctx.fillText("HP " + Math.max(0, Math.round(p.hp)) + "/" + Math.round(p.maxHp), 156, H - 34);
+      ctx.fillStyle = "#12203a";
+      ctx.fillRect(470, H - 44, 220, 12);
+      ctx.fillStyle = "#3f8fd8";
+      ctx.fillRect(470, H - 44, 220 * clamp(p.mp / Math.max(1, p.maxMp), 0, 1), 12);
+      ctx.fillStyle = "#bfe0ff";
+      ctx.fillText("MP " + Math.round(p.mp) + "/" + Math.round(p.maxMp), 476, H - 34);
+      ctx.fillStyle = "#3a3215";
+      ctx.fillRect(16, H - 22, W - 32, 10);
+      ctx.fillStyle = "#ffd75e";
+      ctx.fillRect(16, H - 22, (W - 32) * clamp(Run.xp / Math.max(1, Run.xpNeed), 0, 1), 10);
+      ctx.fillStyle = "#9a8f7a";
+      ctx.font = "10px monospace";
+      ctx.fillText("XP " + Run.xp + "/" + Run.xpNeed, 22, H - 14);
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#ece6d9";
+      ctx.font = "bold 12px monospace";
+      ctx.fillText("STAGE " + this.stage + "  WAVE " + this.wave + "/" + WAVES_PER_STAGE + "  \u00b7  " + this.enemies.length + " FOES", W - 90, H - 40);
+      ctx.fillStyle = "#ffd75e";
+      ctx.fillText("\u25cf " + (Run.gold || 0) + " G", W - 90, H - 24);
+      ctx.textAlign = "left";
+      const acts = { act1: "MAUSOLEUM SHORES", act2: "IRONCLAD FOUNDRIES", act3: "ABYSSAL RUINS", throne: "VIOLET THRONE" };
+      ctx.fillStyle = "#9fd8fa";
+      ctx.font = "bold 11px monospace";
+      ctx.fillText(acts[this.theme()] || "", W - 90, H - 56);
+    },
+
+    rigRowFor(e) {
+      if (e.windup > 0 || (e.telegraph && e.telegraph.t > 0.1)) return { row: 4, frame: 0 };
+      if (e.hitT > 0) return { row: 4, frame: 2 };
+      return { row: e.facing < 0 ? 1 : 2, frame: Math.floor(e.animT * 8) % 8 };
+    },
+
+    drawRig(ctx, sheetKey, x, footY, facing, row, frame, flip, scale) {
+      const img = Gandalf.sheet ? Gandalf.sheet(sheetKey) : null;
+      if (!img || typeof ctx.drawImage !== "function") return false;
+      const s = (scale || 1) * 1.5;
+      const w = 80 * s;
+      const h = 64 * s;
+      ctx.save();
+      ctx.translate(x, footY);
+      if (flip) ctx.scale(-1, 1);
+      ctx.drawImage(img, frame * 80, row * 64, 80, 64, -w / 2, -h, w, h);
+      ctx.restore();
+      return true;
+    },
+
+    drawEnemy(ctx, e, cam) {
+      const ex = e.x - cam;
+      if (ex < -120 || ex > W + 120) return;
+      const skin = e.skin || {};
+      let drawn = false;
+      if (skin.kind === "slime") {
+        const img = Gandalf.img(skin.key);
+        if (img) {
+          const frame = Math.floor(e.animT * (e.onGround ? 4 : 9)) % 4;
+          const s = 1.6 * (e.scale || 1);
+          ctx.drawImage(img, frame * 64, 0, 64, 48, ex - 32 * s, e.y - 48 * s, 64 * s, 48 * s);
+          drawn = true;
         }
-        ctx.drawImage(sheet, frame * 80, row * 64, 80, 64,
-          Math.round(p.x - 20), Math.round(p.y - 44 + bob), 40, 48);
       } else {
-        ctx.save();
-        if (p.facing < 0) {
-          ctx.translate(Math.round(p.x), 0);
-          ctx.scale(-1, 1);
-          ctx.drawImage(sprite, -20, Math.round(p.y - 44 + bob), 40, 48);
-        } else {
-          ctx.drawImage(sprite, Math.round(p.x - 20), Math.round(p.y - 44 + bob), 40, 48);
+        const cell = this.rigRowFor(e);
+        const key = skin.tint ? skin.tint[0] : skin.key;
+        if (skin.tint && Gandalf.tinted) {
+          const img = Gandalf.tinted(skin.tint[0], skin.tint[1], skin.tint[2]);
+          if (img && typeof ctx.drawImage === "function") {
+            const s = 1.5 * (e.scale || 1);
+            const w = 80 * s;
+            const h = 64 * s;
+            ctx.save();
+            ctx.translate(ex, e.y);
+            if ((e.facing || 1) < 0) ctx.scale(-1, 1);
+            ctx.globalAlpha = skin.alpha || 1;
+            ctx.drawImage(img, cell.frame * 80, cell.row * 64, 80, 64, -w / 2, -h, w, h);
+            ctx.globalAlpha = 1;
+            ctx.restore();
+            drawn = true;
+          }
+        } else if (key) {
+          drawn = this.drawRig(ctx, key, ex, e.y, e.facing || 1, cell.row, cell.frame, (e.facing || 1) < 0, e.scale || 1);
         }
-        ctx.restore();
       }
-      if (typeof ctx.filter === "string") ctx.filter = "none";
-      if (p.attackAnim > 0) {
-        const ang = Math.atan2(this.aimY - p.y, this.aimX - p.x);
-        const sprite2 = (Forge.sprites.vfx || {}).slash;
-        if (sprite2) {
-          ctx.save();
-          ctx.translate(p.x + Math.cos(ang) * 32, p.y - 12 + Math.sin(ang) * 20);
-          ctx.rotate(ang);
-          ctx.globalAlpha = Math.min(1, p.attackAnim * 6);
-          ctx.drawImage(sprite2, -18, -18, 36, 36);
-          ctx.globalAlpha = 1;
-          ctx.restore();
-        }
+      if (!drawn) {
+        const r = 16 * (e.scale || 1);
+        ctx.fillStyle = e.isBoss ? "#e52633" : "#8a2f3b";
+        ctx.fillRect(ex - r, e.y - r * 2, r * 2, r * 2);
+      }
+      if (e.hitT > 0) {
+        ctx.globalAlpha = 0.35;
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(ex - 26, e.y - 56 * (e.scale || 1), 52, 56 * (e.scale || 1));
+        ctx.globalAlpha = 1;
+      }
+      const bw = Math.max(30, 46 * (e.scale || 1));
+      const bx = ex - bw / 2;
+      const by = e.y - (skin.kind === "slime" ? 52 : 78) * (e.scale || 1);
+      ctx.fillStyle = "#20141c";
+      ctx.fillRect(bx, by, bw, 5);
+      ctx.fillStyle = e.isBoss ? "#e52633" : "#7ce05a";
+      ctx.fillRect(bx, by, bw * clamp(e.hp / Math.max(1, e.maxHp), 0, 1), 5);
+      if (e.telegraph) {
+        const tele = e.telegraph;
+        const prog = 1 - tele.t / TELEGRAPH_TIME;
+        ctx.strokeStyle = "rgba(229,38,51," + (0.35 + prog * 0.5) + ")";
+        ctx.lineWidth = tele.width * prog + 2;
+        ctx.beginPath();
+        ctx.moveTo(tele.sx - cam, tele.sy);
+        ctx.lineTo(tele.sx - cam + Math.cos(tele.angle) * tele.len, tele.sy + Math.sin(tele.angle) * tele.len);
+        ctx.stroke();
       }
     },
 
-    drawEnemy(ctx, e) {
-      const lift = e.flying ? 30 + Math.sin(e.bob) * 5 : 0;
-      const x = Math.round(e.x);
-      const y = Math.round(e.y - lift);
-      ctx.fillStyle = "rgba(0,0,0,0.4)";
-      ctx.beginPath();
-      ctx.ellipse(e.x, e.y + 4, 12 * e.scale, 4 * e.scale, 0, 0, Math.PI * 2);
-      ctx.fill();
-      if (e.windup > 0 && e.telegraph) {
-        const t = e.telegraph;
+    drawPlayer(ctx, cam) {
+      const p = this.player;
+      const px = p.x - cam;
+      let row = 0;
+      let frame = 0;
+      if (p.attackAnim > 0) {
+        row = 4;
+        frame = clamp(3 - Math.ceil((p.attackAnim / 0.22) * 3), 0, 3);
+      } else if (!p.onGround) {
+        row = 6;
+        frame = 0;
+      } else if (p.moving) {
+        row = p.facing < 0 ? 1 : 2;
+        frame = Math.floor(p.animT * 11) % 8;
+      } else {
+        row = 0;
+        frame = Math.floor(p.animT * 2) % 8;
+      }
+      const sheet = Forge.sprites.playerSheet;
+      let drawn = false;
+      if (sheet && typeof ctx.drawImage === "function") {
+        const s = 1.5;
+        const w = 80 * s;
+        const h = 64 * s;
         ctx.save();
-        ctx.strokeStyle = "#e52633";
-        ctx.globalAlpha = 0.3 + 0.4 * (1 - e.windup / TELEGRAPH_TIME);
-        ctx.lineWidth = t.width;
-        ctx.beginPath();
-        ctx.moveTo(e.x, e.y - 8);
-        ctx.lineTo(e.x + Math.cos(t.angle) * t.length, e.y - 8 + Math.sin(t.angle) * t.length);
-        ctx.stroke();
+        ctx.translate(px, p.y);
+        if (p.facing < 0) ctx.scale(-1, 1);
+        if (p.iframes > 0 && Math.floor(p.iframes * 20) % 2 === 0) ctx.globalAlpha = 0.45;
+        ctx.drawImage(sheet, frame * 80, row * 64, 80, 64, -w / 2, -h, w, h);
         ctx.globalAlpha = 1;
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = "#ffd75e";
-        ctx.beginPath();
-        ctx.moveTo(e.x, e.y - 8);
-        ctx.lineTo(e.x + Math.cos(t.angle) * t.length, e.y - 8 + Math.sin(t.angle) * t.length);
-        ctx.stroke();
         ctx.restore();
+        drawn = true;
       }
-      if (e.herald) ctx.globalAlpha = 0.85;
-      if (e.hitT > 0 && typeof ctx.filter === "string") ctx.filter = "brightness(2.5) saturate(0.3)";
-      if (e.sprite) ctx.drawImage(e.sprite, x - Math.round(e.sprite.width * e.scale / 2), y - e.sprite.height * e.scale, Math.round(e.sprite.width * e.scale), Math.round(e.sprite.height * e.scale));
-      if (typeof ctx.filter === "string") ctx.filter = "none";
-      ctx.globalAlpha = 1;
-      if (e.windup > 0) {
-        ctx.fillStyle = "#e52633";
-        ctx.font = "bold 16px 'Courier New',monospace";
-        ctx.textAlign = "center";
-        ctx.fillText("!", x, y - (e.sprite ? e.sprite.height * e.scale - 8 : 30));
+      if (!drawn) {
+        ctx.fillStyle = "#3f7fd8";
+        ctx.fillRect(px - 12, p.y - 44, 24, 44);
       }
-      const barW = e.isBoss ? 70 : 34;
-      const barY = y - (e.sprite ? e.sprite.height * e.scale + 10 : 40);
-      ctx.fillStyle = "#11131a";
-      ctx.fillRect(x - barW / 2, barY, barW, 4);
-      ctx.fillStyle = e.isBoss ? "#e52633" : "#c84a4a";
-      ctx.fillRect(x - barW / 2, barY, barW * Math.max(0, e.hp / e.maxHp), 4);
-      let sx = x - barW / 2;
-      for (const key of Object.keys(e.statuses)) {
-        ctx.fillStyle = key === "Soaked" ? "#3f8fd8" : key === "Cursed" ? "#b829e3" : key === "Bleed" ? "#c84a4a" : "#e8922d";
-        ctx.fillRect(sx, barY - 6, 5, 4);
-        sx += 7;
+      if (p.shield > 0) {
+        ctx.strokeStyle = "rgba(159,216,250,0.7)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(px, p.y - 30, 40, 0, Math.PI * 2);
+        ctx.stroke();
       }
     },
   };
-
-  /* ================= appearance ================= */
 
   function refreshAppearance() {
     Run.appearance = Object.assign({ hair: "short", eye: "#27D99B", costume: "bagani" }, Run.appearance || {});
@@ -2451,6 +2774,8 @@
       if (ev.code === "KeyQ") Arena.swapWeapons();
       if (ev.code === "ShiftLeft" || ev.code === "ShiftRight") Arena.dodge();
       if (/^Digit[1-6]$/.test(ev.code)) Arena.useSkill(Number(ev.code.slice(5)) - 1);
+      if (ev.code === "KeyJ" || ev.code === "KeyZ") { Sfx.ensure(); Arena.playerAttack(false); }
+      if (ev.code === "KeyK" || ev.code === "KeyX") { Sfx.ensure(); Arena.playerAttack(true); }
     });
     document.addEventListener("keyup", (ev) => { Arena.keys[ev.code] = false; });
     const canvas = el("arena-canvas");

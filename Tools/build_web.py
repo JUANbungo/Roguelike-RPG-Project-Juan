@@ -20,6 +20,12 @@ ASSET_FILES = [
     "g_hair1.png", "g_hair2.png", "g_hair3.png", "g_hair4.png",
     "g_sword.png",
     "g_slime_green.png", "g_slime_blue.png", "g_slime_red.png",
+    "g_ghost.png", "g_zombie.png", "g_orc.png", "g_demon.png", "g_devil.png",
+    "g_stick.png", "g_chaperon.png",
+    "bg_n1.png", "bg_n3.png", "bg_n5.png",
+    "bg_a1.png", "bg_a3.png", "bg_a5.png",
+    "bg_w1.png", "bg_w3.png", "bg_w5.png",
+    "tile_floor.png",
 ]
 TABLE_FILES = {
     "job_lineages": "DT_JobLineages.json",
@@ -172,11 +178,11 @@ select, input[type=text] { background:#1c2130; color:#ECE6D9; border:1px solid #
     <button id="menu-new" class="menu-btn">&#9876; CREATE CHARACTER</button>
     <button id="menu-continue" class="menu-btn">CONTINUE</button>
     <button id="menu-story" class="menu-btn">THE PROPHECY</button>
-    <div class="hint">WASD move &middot; LMB normal attack &middot; RMB heavy attack<br>
-      Q weapon swap &middot; 1&ndash;6 skill hotbar &middot; Shift dodge &middot; Chain Soaked &rarr; Lightning = COMBO!<br>
+    <div class="hint">A/D or &larr;/&rarr; move &middot; Space/W jump &middot; S+Space drop through platforms<br>
+      J/Z attack &middot; K/X heavy attack &middot; 1&ndash;6 skills &middot; Q swap &middot; Shift dodge &middot; E talk<br>
       Survive 10 waves per stage &middot; 13 stages &middot; pick a blessing card every level-up</div>
     <div class="credits">Created &amp; Directed by John Albert Datu</div>
-    <div class="hint" style="opacity:0.55; font-size:10px;">v2.7 &mdash; THE TIDE DEEPENS &middot; 32-BIT FORGE BUILD</div>
+    <div class="hint" style="opacity:0.55; font-size:10px;">v3.0 &mdash; MAPLEFORGE EDITION &middot; SIDESCROLL PLATFORMER &middot; GANDALF ART ONLY</div>
   </div>
 
   <div id="shrine" class="screen">
@@ -243,7 +249,7 @@ select, input[type=text] { background:#1c2130; color:#ECE6D9; border:1px solid #
       <div id="run-overlay"></div>
     </div>
     <div id="hotbar"></div>
-    <div class="controls">WASD move &middot; LMB/RMB attack &middot; Q swap &middot; 1&ndash;9 skills</div>
+    <div class="controls">A/D move &middot; Space jump &middot; J/Z attack &middot; K/X heavy &middot; Q swap &middot; 1&ndash;6 skills</div>
     <div id="guide-box">
       <div id="guide-portrait">&#129497;</div>
       <div id="guide-text"></div>
