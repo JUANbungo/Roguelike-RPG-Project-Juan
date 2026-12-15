@@ -12,7 +12,9 @@ A dark-gothic **side-scrolling platformer action-roguelike** in pure JavaScript/
 
 ## Play It
 1. Download **TidesOfIronAndSpirit-Game.zip** (or the branch's raw link).
-2. Extract, double-click **TidesOfIronAndSpirit.html** — Chrome/Edge/Firefox, no install, no internet.
+2. Extract, double-click **TidesOfIronAndSpirit_DarkGothic32Bit_Playable.html** — Chrome/Edge/Firefox, no install, no internet.
+
+**THE game is the Dark Gothic 32-Bit Edition** (self-contained, real asset loading, dodge-slide combat, potions, blessing cards, shop, Juan Bungo storyline ending at stage 13). The `web/` + `Tools/` sources build the alternate GRIMFORGE platformer edition (`TidesOfIronAndSpirit.html`).
 
 ## Controls
 | Input | Action |
