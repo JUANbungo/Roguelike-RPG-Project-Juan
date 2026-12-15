@@ -1601,7 +1601,20 @@
     showScreen("story");
     setText("story-text", STORY_TEXT[0]);
     const btn = el("story-next");
-    if (btn) btn.textContent = "NEXT \u00bb";
+    if (btn) {
+      btn.textContent = "NEXT \u00bb";
+      btn.onclick = () => {
+        storyState.idx += 1;
+        if (storyState.idx < STORY_TEXT.length) {
+          setText("story-text", STORY_TEXT[storyState.idx]);
+          if (storyState.idx === STORY_TEXT.length - 1) btn.textContent = "TO THE SHRINE \u00bb";
+        } else if (storyState.fromMenu) {
+          showScreen("menu");
+        } else {
+          openShrine();
+        }
+      };
+    }
   }
 
   function buildMenu() {

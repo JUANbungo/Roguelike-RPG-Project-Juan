@@ -112,11 +112,18 @@ step("forge runAllSync finishes -> menu visible", () => {
   if (!Game.Forge.sprites.player || !Object.keys(Game.Forge.sprites.enemies).length) throw new Error("sprites not forged");
 });
 
-step("story screen opens", () => {
+step("story screen opens and clicks through to shrine", () => {
   Game.buildMenu();
   elements.get("menu-story").onclick();
   if (elements.get("story").style.display !== "flex") throw new Error("story not shown");
   if (!elements.get("story-text").textContent.length) throw new Error("story text empty");
+  const next = elements.get("story-next");
+  for (let i = 0; i < 5; i += 1) next.onclick();
+  if (elements.get("story").style.display !== "none") throw new Error("story did not close after last paragraph");
+  if (elements.get("menu").style.display !== "flex") throw new Error("story-from-menu should return to menu");
+  elements.get("menu-new").onclick();
+  for (let i = 0; i < 5; i += 1) next.onclick();
+  if (elements.get("shrine").style.display !== "flex") throw new Error("new run should reach shrine through story");
 });
 
 step("shrine build + budget", () => {
