@@ -853,6 +853,13 @@
     { id: "c_sk5", name: "Scroll: Krama Whirlwind", desc: "Spinning deflection burst", skillIdx: 5 },
   ];
 
+  const CARD_STYLE = {
+    skill: { glyph: "\u2726", color: "#8d5bd8", label: "SKILL SCROLL" },
+    stat: { glyph: "\u2694", color: "#c9a13b", label: "BLESSING" },
+    util: { glyph: "\u25C8", color: "#57d7c0", label: "RELIC" },
+  };
+  const CARD_UTIL_IDS = new Set(["c_hp", "c_heal", "c_vamp", "c_thorn", "c_iron"]);
+
   function offerCards() {
     const owned = new Set(Run.skills);
     const skillCards = CARDS.filter((c) => c.skillIdx !== undefined
@@ -867,7 +874,15 @@
     const row = el("card-row");
     row.textContent = "";
     for (const card of chosen) {
+      const kind = card.skillIdx !== undefined ? "skill"
+        : (CARD_UTIL_IDS.has(card.id) ? "util" : "stat");
+      const st = CARD_STYLE[kind];
       const node = div(row, "card");
+      node.style.borderColor = st.color;
+      const art = div(node, "card-art", st.glyph);
+      art.style.color = st.color;
+      const kindLabel = div(node, "card-kind", st.label);
+      kindLabel.style.color = st.color;
       div(node, "card-name", card.name);
       div(node, "card-desc", card.desc);
       node.onclick = () => {
@@ -926,6 +941,15 @@
       preset: { Might: 10, Resolve: 12, Agility: 8 },
       flavor: "BRAWLER — Kard Chuek hemp wraps. Muay Boran knees break the line." },
   ];
+
+  const JOB_SUBS = {
+    swordman: "Kampilan blade \u00b7 heavy melee arcs",
+    mage: "Aether bolts \u00b7 ranged burst",
+    archer: "Co Loa bolts \u00b7 auto-aim rain",
+    priest: "Totems \u00b7 wards & sustain",
+    gunslinger: "Frontier iron \u00b7 six-shot lead",
+    brawler: "Muay knees \u00b7 stunning blows",
+  };
 
   function finalBossRow() {
     return { Name: "FINAL_JUAN_BUNGO", DisplayName: "Juan Bungo, the Antichrist" };
@@ -1175,6 +1199,7 @@
     waveBannerT: 0,
     bannerText: "",
     shake: 0,
+    coins: [],
     aimX: W / 2,
     aimY: H / 2,
     keys: {},
@@ -1365,6 +1390,7 @@
       this.numbers = [];
       this.totems = [];
       this.telegraphs = [];
+      this.coins = [];
       this.portal = null;
       this.bossPending = false;
       this.normalCd = 0;
@@ -1577,6 +1603,9 @@
       final = Math.max(1, Math.round(final));
       enemy.hp -= final;
       enemy.hitT = 0.15;
+      enemy.kbT = 0.16;
+      enemy.kbVX = (enemy.x <= this.player.x ? -1 : 1) * (isCrit ? 240 : 150);
+      if (isCrit) this.shake = Math.min(9, this.shake + 2.5);
       this.spawnBurst(enemy.x, enemy.y - 24, isCrit ? "#ffd75e" : "#e8e2d2", isCrit ? 10 : 5, 160);
       if (element === "Soaked" || element === "Cursed" || element === "Bleed" || element === "Scorched" || element === "Shocked") {
         Rules.applyStatusWithCombo(enemy.statuses, element, 1);
@@ -1599,6 +1628,13 @@
       Run.gold += Math.round(enemy.gold || 3);
       Sfx.play("die");
       this.spawnBurst(enemy.x, enemy.y - 24, enemy.isBoss ? "#ffd75e" : "#c84a4a", enemy.isBoss ? 26 : 12, 220);
+      const drops = enemy.isBoss ? 8 : enemy.isMini ? 4 : 2;
+      for (let i = 0; i < drops && this.coins.length < 60; i += 1) {
+        this.coins.push({
+          x: enemy.x + rand(-14, 14), y: enemy.y - 30,
+          vx: rand(-90, 90), vy: rand(-260, -160), t: rand(0, 6.28),
+        });
+      }
       this.vfx.push({ x: enemy.x, y: enemy.y - 16, sprite: "curse", life: 0.35, max: 0.35 });
       if (Math.random() < 0.22) this.orbs.push({ x: enemy.x, y: enemy.y - 20, life: 8, vy: 0 });
       this.gainXp(enemy.xp);
@@ -1832,6 +1868,11 @@
         }
       }
       e.vy += GRAVITY * dt;
+      if (e.kbT > 0) {
+        e.kbT -= dt;
+        e.x += e.kbVX * dt;
+        e.kbVX *= Math.pow(0.02, dt);
+      }
       const prevY = e.y;
       e.x += e.vx * dt;
       e.y += e.vy * dt;
@@ -1916,10 +1957,12 @@
           }
         }
         if (landY !== null) {
+          const impact = p.vy;
           p.y = landY;
           p.vy = 0;
           p.onGround = true;
           landed = true;
+          if (impact > 500) this.spawnBurst(p.x, p.y, "#8a8578", 6, 100);
         }
       }
       if (!landed) p.onGround = false;
@@ -1994,6 +2037,31 @@
         }
       }
       this.orbs = this.orbs.filter((o) => o.life > 0);
+      for (const cn of this.coins.slice()) {
+        cn.vy += GRAVITY * 0.8 * dt;
+        cn.x += cn.vx * dt;
+        cn.y += cn.vy * dt;
+        cn.t += dt * 9;
+        let ground = null;
+        for (const pf of this.platforms) {
+          if (cn.x < pf.x - 4 || cn.x > pf.x + pf.w + 4) continue;
+          if (cn.y >= pf.y && cn.y - cn.vy * dt <= pf.y + 12) {
+            if (ground === null || pf.y < ground) ground = pf.y;
+          }
+        }
+        if (ground !== null) { cn.y = ground; cn.vy = 0; cn.vx *= 0.8; }
+        const cd = dist(cn.x, cn.y, p.x, p.y - 20);
+        if (cd < 150) {
+          cn.x += (p.x - cn.x) * 6 * dt;
+          cn.y += (p.y - 20 - cn.y) * 6 * dt;
+        }
+        if (cd < 24) {
+          cn.dead = true;
+          Run.gold += 1;
+          this.spawnBurst(cn.x, cn.y, "#f4d06f", 3, 70);
+        }
+      }
+      this.coins = this.coins.filter((cn) => !cn.dead);
       for (const n of this.numbers) { n.life -= dt; n.y -= 34 * dt; }
       this.numbers = this.numbers.filter((n) => n.life > 0);
       for (const pt of this.particles) {
@@ -2183,6 +2251,15 @@
         ctx.fill();
         ctx.globalAlpha = 1;
       }
+      for (const cn of this.coins) {
+        const wob = Math.sin(cn.t || 0) * 1.5;
+        ctx.fillStyle = "#c9a13b";
+        ctx.beginPath();
+        if (typeof ctx.arc === "function") ctx.arc(cn.x - cam, cn.y - 4 + wob, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#f4d06f";
+        ctx.fillRect(cn.x - cam - 1, cn.y - 6 + wob, 2, 4);
+      }
       for (const pt of this.particles) {
         ctx.globalAlpha = Math.max(0, pt.life / pt.max);
         ctx.fillStyle = pt.color;
@@ -2249,6 +2326,13 @@
       ctx.fillStyle = "#9fd8fa";
       ctx.font = "bold 11px monospace";
       ctx.fillText(acts[this.theme()] || "", W - 90, H - 56);
+      if (p.hp / Math.max(1, p.maxHp) < 0.3) {
+        ctx.globalAlpha = 0.22 + 0.18 * Math.sin(this.t * 6);
+        ctx.strokeStyle = "#e52633";
+        ctx.lineWidth = 10;
+        ctx.strokeRect(5, 5, W - 10, H - 10);
+        ctx.globalAlpha = 1;
+      }
     },
 
     rigRowFor(e) {
@@ -2388,18 +2472,18 @@
     if (Forge.sprites) Forge.sprites.player = forgePlayer(Run.appearance);
     const preview = el("look-preview");
     if (preview && preview.getContext) {
-      preview.width = 80;
-      preview.height = 96;
+      preview.width = 120;
+      preview.height = 144;
       const pctx = preview.getContext("2d");
       if (pctx) {
         pctx.imageSmoothingEnabled = false;
-        pctx.clearRect(0, 0, 80, 96);
+        pctx.clearRect(0, 0, 120, 144);
         const sheet = Forge.sprites ? Forge.sprites.playerSheet : null;
         if (sheet) {
-          pctx.drawImage(sheet, 0, 0, 80, 64, 0, 0, 80, 64);
+          pctx.drawImage(sheet, 0, 0, 80, 64, 0, 32, 120, 96);
         } else {
           const sprite = Forge.sprites ? Forge.sprites.player : null;
-          if (sprite) pctx.drawImage(sprite, 0, 0, sprite.width, sprite.height, 0, 0, 80, 96);
+          if (sprite) pctx.drawImage(sprite, 0, 0, sprite.width, sprite.height, 0, 24, 120, 144);
         }
       }
     }
@@ -2497,6 +2581,7 @@
     const panel = el("shop");
     if (!panel) return;
     buildShop();
+    drawShopPortrait();
     panel.style.display = "flex";
   }
 
@@ -2509,7 +2594,32 @@
 
   const guideBox = { timer: null };
 
+  function drawGuidePortrait() {
+    const cv = el("guide-portrait");
+    if (!cv || cv.built) return;
+    cv.built = true;
+    const ctx = cv.getContext ? cv.getContext("2d") : null;
+    if (!ctx || typeof ctx.clearRect !== "function" || typeof ctx.drawImage !== "function") return;
+    const img = Gandalf.sheet ? Gandalf.sheet("g_guide") : null;
+    if (!img) return;
+    ctx.clearRect(0, 0, 64, 64);
+    ctx.drawImage(img, 0, 0, 80, 64, -8, 0, 80, 64);
+  }
+
+  function drawShopPortrait() {
+    const cv = el("shop-portrait");
+    if (!cv || cv.built) return;
+    cv.built = true;
+    const ctx = cv.getContext ? cv.getContext("2d") : null;
+    if (!ctx || typeof ctx.clearRect !== "function" || typeof ctx.drawImage !== "function") return;
+    const img = Gandalf.sheet ? Gandalf.sheet("g_guide") : null;
+    if (!img) return;
+    ctx.clearRect(0, 0, 72, 72);
+    ctx.drawImage(img, 0, 0, 80, 64, -4, 4, 80, 64);
+  }
+
   function guideSay(text, reaction) {
+    drawGuidePortrait();
     const box = el("guide-box");
     const tx = el("guide-text");
     if (!box || !tx) return;
@@ -2519,6 +2629,79 @@
     if (guideBox.timer) clearTimeout(guideBox.timer);
     guideBox.timer = setTimeout(() => { box.style.display = "none"; }, 6500);
   }
+
+  /* ================= menu backdrop & animated preview ================= */
+
+  const MenuFx = {
+    t: 0,
+    previewT: 0,
+    visible() {
+      const menu = el("menu");
+      const shrine = el("shrine");
+      return (menu && menu.style.display === "flex") || (shrine && shrine.style.display === "flex");
+    },
+    draw(dt) {
+      if (!this.visible()) return;
+      this.t += dt || 0.016;
+      const c = el("menu-canvas");
+      const ctx = c && c.getContext ? c.getContext("2d") : null;
+      if (ctx && typeof ctx.clearRect === "function") {
+        ctx.clearRect(0, 0, W, H);
+        ctx.fillStyle = "#0a0c14";
+        ctx.fillRect(0, 0, W, H);
+        const drift = this.t * 9;
+        for (const [key, depth] of [["bg_n5", 0.08], ["bg_n3", 0.22], ["bg_n1", 0.4]]) {
+          const img = Gandalf.ready && Gandalf.img(key);
+          if (!img) continue;
+          const dh = H;
+          const dw = Math.round(img.naturalWidth * (dh / img.naturalHeight));
+          let ox = -((drift * depth) % dw);
+          if (ox > 0) ox -= dw;
+          for (let x = ox; x < W; x += dw) ctx.drawImage(img, x, 0, dw, dh);
+        }
+        ctx.fillStyle = "rgba(10,8,18,0.5)";
+        ctx.fillRect(0, 0, W, H);
+        const tile = Gandalf.sheet ? Gandalf.sheet("tile_floor") : null;
+        if (tile && tile.naturalWidth) {
+          for (let x = 0; x < W; x += TILE) {
+            ctx.drawImage(tile, 48, 0, TILE, TILE, x, GROUND_Y, TILE, TILE);
+            for (let y = GROUND_Y + TILE; y < H; y += TILE) {
+              ctx.drawImage(tile, 48, TILE, TILE, TILE, x, y, TILE, TILE);
+            }
+          }
+        }
+        for (let i = 0; i < 3; i += 1) {
+          const fx = ((this.t * (14 + i * 9)) % (W + 320)) - 160;
+          ctx.globalAlpha = 0.05 + i * 0.02;
+          ctx.fillStyle = "#c8d2e8";
+          ctx.fillRect(fx - 160, GROUND_Y - 66 - i * 34, 320, 20);
+          ctx.globalAlpha = 1;
+        }
+        if (Gandalf.ready && Gandalf.sheet("g_guide")) {
+          const frame = Math.floor(this.t * 2.5) % 8;
+          Arena.drawRig(ctx, "g_guide", W - 240, GROUND_Y, -1, 0, frame, false, 1.3);
+        }
+      }
+      this.drawPreview();
+    },
+    drawPreview() {
+      const preview = el("look-preview");
+      const shrine = el("shrine");
+      if (!preview || !preview.getContext || !shrine || shrine.style.display !== "flex") return;
+      const ctx = preview.getContext("2d");
+      if (!ctx || typeof ctx.clearRect !== "function" || typeof ctx.drawImage !== "function") return;
+      this.previewT += 0.016;
+      const sheet = Forge.sprites ? Forge.sprites.playerSheet : null;
+      if (!sheet) return;
+      ctx.imageSmoothingEnabled = false;
+      ctx.clearRect(0, 0, 120, 144);
+      const cycle = this.previewT % 3.2;
+      let row = 0;
+      const frame = Math.floor(this.previewT * 6) % 8;
+      if (cycle > 2.4) row = 4;
+      ctx.drawImage(sheet, frame * 80, row * 64, 80, 64, 0, 32, 120, 96);
+    },
+  };
 
   /* ================= menu & story ================= */
 
@@ -2691,7 +2874,9 @@
       for (const job of JOBS) {
         const btn = document.createElement("button");
         btn.className = "job-btn";
-        btn.textContent = job.name;
+        btn.textContent = "";
+        div(btn, "job-name", job.name);
+        div(btn, "job-sub", JOB_SUBS[job.id] || "");
         btn.dataset.job = job.id;
         btn.onclick = () => {
           Run.jobId = job.id;
@@ -2812,7 +2997,7 @@
     if (typeof requestAnimationFrame === "function") requestAnimationFrame(loop);
     const dt = Math.min(0.05, (t - last) / 1000 || 0);
     last = t;
-    if (!Arena.running) return;
+    if (!Arena.running) { MenuFx.draw(dt); return; }
     if (!Arena.paused) Arena.update(dt);
     Arena.draw();
   }

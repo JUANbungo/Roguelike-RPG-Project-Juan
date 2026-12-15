@@ -156,7 +156,7 @@ step("appearance: hair/eyes/costume buttons re-forge player sprite", () => {
   if (hairs.length !== 4) throw new Error(`expected 4 hair buttons, got ${hairs.length}`);
   hairs[2].onclick();
   if (Game.Run.appearance.hair !== "mohawk") throw new Error("hair not set");
-  if (!elements.get("look-preview")._canvasDrawn && elements.get("look-preview").width !== 80) {
+  if (!elements.get("look-preview")._canvasDrawn && elements.get("look-preview").width !== 120) {
     throw new Error("look preview not sized");
   }
   const eyes = elements.get("look-eyes").children;
