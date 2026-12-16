@@ -774,6 +774,53 @@ window.__ASSET_BASE_URL__ = "./assets/";
     return CLASS_ANIM[animName] || CLASS_ANIM.idle;
   }
 
+  // DRAW-SIZE LOCK: measures every frame's body height once at first draw,
+  // then forces a constant on-screen body height (PLAYER_LOCK_BODY) with feet
+  // planted at a fixed baseline (PLAYER_FEET_Y). The hero can never visually
+  // grow or shrink, no matter what the sheet contains.
+  const PLAYER_LOCK_BODY = 112;
+  const PLAYER_FEET_Y = 8;
+  const SIZE_LOCKED_ANIMS = { idle: 1, walking: 1, running: 1, attack: 1, skill: 1, get_hit: 1, spit: 1 };
+  function sheetFrameMetrics(img, L) {
+    if (img.__tidesBodyMetrics !== undefined) return img.__tidesBodyMetrics;
+    let metrics = null;
+    try {
+      const cv = document.createElement("canvas");
+      cv.width = img.width; cv.height = img.height;
+      const c2 = cv.getContext("2d");
+      c2.drawImage(img, 0, 0);
+      const data = c2.getImageData(0, 0, cv.width, cv.height).data;
+      if (data && data.length >= cv.width * cv.height * 4) {
+        const body = new Float32Array(L.cols * L.rows);
+        const feet = new Float32Array(L.cols * L.rows);
+        for (let r = 0; r < L.rows; r++) {
+          for (let c = 0; c < L.cols; c++) {
+            let top = -1, bot = -1;
+            for (let y = 0; y < L.fh; y++) {
+              let n = 0;
+              const rowOff = ((r * L.fh + y) * cv.width + c * L.fw) * 4;
+              for (let x = 0; x < L.fw; x++) {
+                if (data[rowOff + x * 4 + 3] > 30) n++;
+              }
+              if (n >= 14) { if (top < 0) top = y; bot = y; }
+            }
+            const idx = r * L.cols + c;
+            if (top >= 0 && bot - top + 1 < L.fh - 2) {
+              body[idx] = bot - top + 1;
+              feet[idx] = bot;
+            } else {
+              body[idx] = 0;
+              feet[idx] = L.fh - 1;
+            }
+          }
+        }
+        metrics = { body, feet };
+      }
+    } catch (e) { metrics = null; }
+    try { img.__tidesBodyMetrics = metrics; } catch (e2) {}
+    return metrics;
+  }
+
   // Auto-detects sheet generation: legacy 8x6 @128 or modern 16-col x 7-row
   // (16 frames per state, e.g. 2048x896 or 4096x1792) with one row per state.
   function playerSheetLayout(sheet) {
@@ -2572,7 +2619,7 @@ window.__ASSET_BASE_URL__ = "./assets/";
         ctx.restore();
       }
 
-      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingEnabled = false;
 
       // Dodge Ghost Afterimages
       p.afterimages.forEach((ai) => {
@@ -2591,13 +2638,27 @@ window.__ASSET_BASE_URL__ = "./assets/";
       }
       const moveSpd = Math.hypot(p.vx, p.vy);
       const bobY = moveSpd > 25 ? -Math.abs(Math.sin(p.animT * 9)) * 2.5 : Math.sin(p.animT * 3) * 1.0;
-      const lean = moveSpd > 25 ? 0.055 : 0;
       ctx.save();
       ctx.translate(Math.round(p.x), Math.round(p.y + bobY));
       ctx.scale(p.facing, 1);
-      if (lean) ctx.rotate(lean);
       if (p.hitT > 0) ctx.filter = "brightness(2.4)";
-      drawCrisp16BitFrame(ctx, sheet, L.fw, L.fh, row, exactF, L.frames, -w / 2, -h + 12, w, h);
+      let dw = w, dh = h, dx = -w / 2, dy = -h + 12;
+      if (SIZE_LOCKED_ANIMS[p.anim]) {
+        const m = sheetFrameMetrics(sheet, L);
+        if (m) {
+          const f0 = Math.min(Math.floor(exactF), L.frames - 1);
+          const bh = m.body[row * L.cols + f0];
+          const ft = m.feet[row * L.cols + f0];
+          if (bh > 8) {
+            const s = Math.max(0.82, Math.min(1.22, PLAYER_LOCK_BODY / bh));
+            dw = Math.max(8, Math.round(w * s));
+            dh = Math.max(8, Math.round(h * s));
+            dx = -dw / 2;
+            dy = PLAYER_FEET_Y - Math.round(((ft + 1) / L.fh) * dh);
+          }
+        }
+      }
+      drawCrisp16BitFrame(ctx, sheet, L.fw, L.fh, row, exactF, L.frames, dx, dy, dw, dh);
       ctx.restore();
       ctx.imageSmoothingEnabled = false;
     },
