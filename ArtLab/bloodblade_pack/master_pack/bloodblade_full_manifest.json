@@ -1,0 +1,72 @@
+{
+  "character": "Bloodblade",
+  "version": "Full Master Sheet (Zero-Clip Fixed + All 8 Animations)",
+  "style": "True 16-Bit 2.5D Pixel Art (64x64 native, 128x128 game-ready, 32-color palette, 1-bit binary alpha)",
+  "grid": {
+    "columns": 8,
+    "rows": 8,
+    "native_cell": [
+      64,
+      64
+    ],
+    "game_ready_cell": [
+      128,
+      128
+    ]
+  },
+  "sheets": {
+    "game_ready_128x128": "game_ready_128x128/bloodblade_sheet.png",
+    "native_64x64": "native_64x64/bloodblade_sheet_64.png"
+  },
+  "portrait": "game_ready_128x128/bloodblade_portrait.png",
+  "animations": {
+    "idle": {
+      "row": 0,
+      "frames": 8,
+      "fps": 10,
+      "loop": true
+    },
+    "walking": {
+      "row": 1,
+      "frames": 8,
+      "fps": 12,
+      "loop": true
+    },
+    "running": {
+      "row": 2,
+      "frames": 8,
+      "fps": 14,
+      "loop": true
+    },
+    "attack_greatsword": {
+      "row": 3,
+      "frames": 8,
+      "fps": 16,
+      "loop": false
+    },
+    "skill_berserk": {
+      "row": 4,
+      "frames": 8,
+      "fps": 14,
+      "loop": false
+    },
+    "dodge": {
+      "row": 5,
+      "frames": 8,
+      "fps": 16,
+      "loop": false
+    },
+    "gethit_bloodspit": {
+      "row": 6,
+      "frames": 8,
+      "fps": 14,
+      "loop": false
+    },
+    "death": {
+      "row": 7,
+      "frames": 8,
+      "fps": 10,
+      "loop": false
+    }
+  }
+}
