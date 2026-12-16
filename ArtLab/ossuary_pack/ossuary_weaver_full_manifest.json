@@ -1,0 +1,107 @@
+{
+  "character": "Ossuary Weaver",
+  "version": "Full Master Sheet v2 (Premultiplied Zero-Spill Alpha + 10 Character Animations + Barbed-Wire VFX)",
+  "style": "True 16-Bit 2.5D Pixel Art (64x64 native, 128x128 game-ready, 32-color palette, 1-bit binary alpha)",
+  "grid": {
+    "columns": 8,
+    "rows": 10,
+    "native_cell": [
+      64,
+      64
+    ],
+    "game_ready_cell": [
+      128,
+      128
+    ]
+  },
+  "sheets": {
+    "game_ready_128x128": "game_ready_128x128/ossuary_weaver_sheet.png",
+    "native_64x64": "native_64x64/ossuary_weaver_sheet_64.png"
+  },
+  "portrait": "game_ready_128x128/ossuary_weaver_portrait.png",
+  "animations": {
+    "idle_combat": {
+      "row": 0,
+      "frames": 8,
+      "fps": 10,
+      "loop": true
+    },
+    "idle_yoga": {
+      "row": 1,
+      "frames": 8,
+      "fps": 8,
+      "loop": true
+    },
+    "walking": {
+      "row": 2,
+      "frames": 8,
+      "fps": 12,
+      "loop": true
+    },
+    "running": {
+      "row": 3,
+      "frames": 8,
+      "fps": 16,
+      "loop": true
+    },
+    "attack_knife": {
+      "row": 4,
+      "frames": 8,
+      "fps": 18,
+      "loop": false
+    },
+    "weapon_switch": {
+      "row": 5,
+      "frames": 8,
+      "fps": 14,
+      "loop": false
+    },
+    "skill_barbed_wire": {
+      "row": 6,
+      "frames": 8,
+      "fps": 16,
+      "loop": false
+    },
+    "dodge": {
+      "row": 7,
+      "frames": 8,
+      "fps": 18,
+      "loop": false
+    },
+    "get_hit": {
+      "row": 8,
+      "frames": 8,
+      "fps": 14,
+      "loop": false
+    },
+    "death": {
+      "row": 9,
+      "frames": 8,
+      "fps": 10,
+      "loop": false
+    }
+  },
+  "vfx": {
+    "barbed_wire_projectile": {
+      "game_ready_48x48": "vfx_game_ready_48x48/vfx_barbed_wire_proj_4f_48.png",
+      "hd_64x64": "vfx_hd_64x64/vfx_barbed_wire_proj_4f_64.png",
+      "frames": 4,
+      "fps": 16,
+      "loop": true
+    },
+    "barbed_wire_snare_impact": {
+      "game_ready_48x48": "vfx_game_ready_48x48/vfx_barbed_wire_snare_4f_48.png",
+      "hd_64x64": "vfx_hd_64x64/vfx_barbed_wire_snare_4f_64.png",
+      "frames": 4,
+      "fps": 16,
+      "loop": false
+    },
+    "barbed_wire_full": {
+      "game_ready_48x48": "vfx_game_ready_48x48/vfx_barbed_wire_full_8f_48.png",
+      "hd_64x64": "vfx_hd_64x64/vfx_barbed_wire_full_8f_64.png",
+      "frames": 8,
+      "fps": 16,
+      "loop": false
+    }
+  }
+}
