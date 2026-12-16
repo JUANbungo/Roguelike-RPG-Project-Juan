@@ -1,0 +1,35 @@
+{
+  "character": "Bloodblade",
+  "pack": "Add-On Batch 2 (Crossed-Arms Idle + Blood Spit Ranged Projectile & Impact VFX)",
+  "alpha_mode": "1-bit binary (strictly 0 or 255, zero green fringe)",
+  "assets": {
+    "idle_crossed_arms": {
+      "game_ready_128x128": "game_ready_128x128/bloodblade_idle_crossed_arms_8f_128.png",
+      "native_64x64": "native_64x64/bloodblade_idle_crossed_arms_8f_64.png",
+      "frames": 8,
+      "fps": 10,
+      "loop": true
+    },
+    "vfx_blood_spit_projectile": {
+      "game_ready_48x48": "vfx_game_ready_48x48/vfx_blood_spit_proj_4f_48.png",
+      "hd_64x64": "vfx_hd_64x64/vfx_blood_spit_proj_4f_64.png",
+      "frames": 4,
+      "fps": 16,
+      "loop": true
+    },
+    "vfx_blood_spit_impact": {
+      "game_ready_48x48": "vfx_game_ready_48x48/vfx_blood_spit_impact_4f_48.png",
+      "hd_64x64": "vfx_hd_64x64/vfx_blood_spit_impact_4f_64.png",
+      "frames": 4,
+      "fps": 18,
+      "loop": false
+    },
+    "vfx_blood_spit_combined": {
+      "game_ready_48x48": "vfx_game_ready_48x48/vfx_blood_spit_full_8f_48.png",
+      "hd_64x64": "vfx_hd_64x64/vfx_blood_spit_full_8f_64.png",
+      "frames": 8,
+      "fps": 16,
+      "loop": false
+    }
+  }
+}
