@@ -1018,12 +1018,12 @@ window.__ASSET_BASE_URL__ = "./assets/";
     {
       id: "ossuary_weaver", name: "Ossuary Weaver", tier2Id: "sepulcher_sovereign", tier2Name: "Sepulcher Sovereign",
       emblemIdx: 4, isRanged: true, roleLabel: "RANGED NECROMANCER (SQUISHY)",
-      weapon: "Barbed Bone Spiner", element: "Cursed", projVfx: "vfx/vfx_barbed_wire_proj_48.png", projFrames: 4, projImpactVfx: "vfx/vfx_barbed_wire_snare_48.png", projOriginY: 55, projLateral: 26,
+      weapon: "Barbed Bone Spiner", element: "Cursed", projVfx: "vfx/vfx_barbed_wire_proj_48.png", projFrames: 4, projImpactVfx: "vfx/vfx_barbed_wire_snare_48.png", projOriginY: 55, projLateral: 26, projSnare: 0.45,
       baseHp: 88, baseDef: 0.02, dmgMult: 0.66, range: 465, atkCd: 0.44, speed: 252,
       preset: { STR: 6, AGI: 12, SPI: 26, RES: 12 },
       lore: "Squishy necromancer firing homing violet skull bolts while raising an undead legion of Bone Reavers, Wraiths, and a Bone Colossus.",
       skills: [
-        { lvl: 1,  icon: "💀", name: "Raise Bone Reaver", cd: 6.5, type: "summon", summonId: "bone_reaver",      count: 1, pow: 1.1, elem: "Cursed",  vfx: "vfx/vfx_summon_circle.png",   desc: "Raise a skeletal Bone Reaver warrior." },
+        { lvl: 1,  icon: "🛡", name: "Ossuary Bone Ward",  cd: 9.0, type: "buff", pow: 1.0, elem: "Cursed",  vfx: "vfx/vfx_summon_circle.png",   desc: "Barbed bone ward: +80 Shield & +25% Damage for 6.5s." },
         { lvl: 5,  icon: "👻", name: "Wailing Wraiths",   cd: 8.5, type: "summon", summonId: "wailing_wraith",   count: 2, pow: 1.0, elem: "Cursed",  vfx: "vfx/vfx_violet_skull_bolt.png",desc: "Conjure 2 hovering Wailing Wraiths." },
         { lvl: 10, icon: "🦴", name: "Bone Colossus",     cd: 13,  type: "summon", summonId: "bone_colossus",    count: 1, pow: 1.7, elem: "Cursed",  vfx: "vfx/vfx_summon_circle.png",   desc: "2nd Job: Raise a towering Bone Colossus juggernaut." },
         { lvl: 15, icon: "🔮", name: "Soul Siphon Nova",  cd: 8.0, type: "nova",   pow: 2.15, elem: "Cursed",     vfx: "vfx/vfx_barbed_wire_snare_48.png",desc: "Barbed spirit wire snares all nearby enemies and heals 18% HP." },
@@ -1201,7 +1201,7 @@ window.__ASSET_BASE_URL__ = "./assets/";
       ctx.font = "11px monospace";
       ctx.textAlign = "left";
       ctx.fillStyle = "rgba(215,222,240,0.6)";
-      ctx.fillText("BUILD v10 \u2022 SIZE-LOCK", 10, cv.height - 10);
+      ctx.fillText("BUILD v11 \u2022 SIZE-LOCK", 10, cv.height - 10);
 
       // Flickering animated wall torches from props_animated_sheet.png
       const props = Assets.get("environment/tilesets/props_animated_sheet.png");
@@ -2219,7 +2219,7 @@ window.__ASSET_BASE_URL__ = "./assets/";
             fromPlayer: true, x: p.x + Math.cos(shot.ang) * (c.projLateral || 20), y: p.y - (c.projOriginY || 70) + Math.sin(shot.ang) * 10,
             vx: Math.cos(shot.ang) * 640, vy: Math.sin(shot.ang) * 640,
             dmg: d2.dmg * 1.4 * (p.buffTimer > 0 ? 1.25 : 1.0), elem: c.element,
-            vfx: c.projVfx, frames: c.projFrames || (c.projVfx.includes("arrow") || c.projVfx.includes("bullet") ? 4 : 6),
+            vfx: c.projVfx, frames: c.projFrames || (c.projVfx.includes("arrow") || c.projVfx.includes("bullet") ? 4 : 6), snare: c.projSnare || 0,
             life: d2.range / 640, t: 0, ang: shot.ang, impactVfx: c.projImpactVfx || null
           });
         }
@@ -2417,13 +2417,15 @@ window.__ASSET_BASE_URL__ = "./assets/";
           continue;
         }
         e.cd = Math.max(0, e.cd - dt);
+        e.slowT = Math.max(0, (e.slowT || 0) - dt);
+        const esp = e.spd * (e.slowT > 0 ? 1 - (e.slowPct || 0) : 1);
         if (bestD <= e.range && e.cd <= 0) {
           e.windup = e.isBoss ? 0.52 : 0.45;
           e.anim = "attack";
         } else if (bestD > e.range * 0.85) {
           e.anim = "move";
-          e.x = clamp(e.x + ((tgt.x - e.x) / Math.max(1, bestD)) * e.spd * dt, WALL_PAD + 20, WORLD_W - WALL_PAD - 20);
-          e.y = clamp(e.y + ((tgt.y - e.y) / Math.max(1, bestD)) * e.spd * dt, WALL_TOP + 20, WORLD_H - WALL_PAD - 20);
+          e.x = clamp(e.x + ((tgt.x - e.x) / Math.max(1, bestD)) * esp * dt, WALL_PAD + 20, WORLD_W - WALL_PAD - 20);
+          e.y = clamp(e.y + ((tgt.y - e.y) / Math.max(1, bestD)) * esp * dt, WALL_TOP + 20, WORLD_H - WALL_PAD - 20);
         } else {
           e.anim = "idle";
         }
@@ -2439,8 +2441,14 @@ window.__ASSET_BASE_URL__ = "./assets/";
         }
         if (!dead && pr.fromPlayer) {
           for (const e of this.enemies.slice()) {
-            if (dist(pr.x, pr.y, e.x, e.y - 12) < (e.isBoss ? 54 : 32)) {
+            if (dist(pr.x, pr.y, e.x, e.y - 45) < (e.isBoss ? 64 : 42)) {
               this.hitEnemy(e, pr.dmg, pr.elem);
+              if (pr.snare) {
+                const wasFree = !(e.slowT > 0);
+                e.slowT = Math.max(e.slowT || 0, 1.8);
+                e.slowPct = pr.snare;
+                if (wasFree) this.numbers.push({ x: e.x, y: e.y - 60, txt: "SNARED!", col: "#9ad14f", life: 0.8 });
+              }
               dead = true; break;
             }
           }
@@ -2638,7 +2646,7 @@ window.__ASSET_BASE_URL__ = "./assets/";
       ctx.font = "10px monospace";
       ctx.textAlign = "left";
       ctx.fillStyle = "rgba(215,222,240,0.55)";
-      ctx.fillText("BUILD v10 \u2022 SIZE-LOCK \u2022 MOUTH-SPIT", 10, VIEW_H - 10);
+      ctx.fillText("BUILD v11 \u2022 SIZE-LOCK \u2022 MOUTH-SPIT", 10, VIEW_H - 10);
       ctx.restore();
     },
 
@@ -2672,7 +2680,20 @@ window.__ASSET_BASE_URL__ = "./assets/";
         ctx.globalAlpha = ai.life * 1.8;
         ctx.translate(Math.round(ai.x), Math.round(ai.y));
         ctx.scale(ai.facing, 1);
-        ctx.drawImage(sheet, 2 * L.fw, L.rowMap.dodge * L.fh, L.fw, L.fh, -w / 2, -h + 12, w, h);
+        let gw = w, gh = h, gx = -w / 2, gy = -h + 12;
+        const gm = sheetFrameMetrics(sheet, L);
+        if (gm) {
+          const gbh = gm.body[L.rowMap.dodge * L.cols + 2];
+          const gft = gm.feet[L.rowMap.dodge * L.cols + 2];
+          if (gbh > 8) {
+            const graw = Math.max(0.82, PLAYER_LOCK_BODY / gbh);
+            gw = Math.max(8, Math.round(w * Math.min(1.0, graw)));
+            gh = Math.max(8, Math.round(h * Math.min(1.65, graw)));
+            gx = -gw / 2;
+            gy = PLAYER_FEET_Y - Math.round(((gft + 1) / L.fh) * gh);
+          }
+        }
+        ctx.drawImage(sheet, 2 * L.fw, L.rowMap.dodge * L.fh, L.fw, L.fh, gx, gy, gw, gh);
         ctx.restore();
       });
 
