@@ -1201,7 +1201,7 @@ window.__ASSET_BASE_URL__ = "./assets/";
       ctx.font = "11px monospace";
       ctx.textAlign = "left";
       ctx.fillStyle = "rgba(215,222,240,0.6)";
-      ctx.fillText("BUILD v11 \u2022 SIZE-LOCK", 10, cv.height - 10);
+      ctx.fillText("BUILD v12 \u2022 SIZE-LOCK", 10, cv.height - 10);
 
       // Flickering animated wall torches from props_animated_sheet.png
       const props = Assets.get("environment/tilesets/props_animated_sheet.png");
@@ -2646,7 +2646,7 @@ window.__ASSET_BASE_URL__ = "./assets/";
       ctx.font = "10px monospace";
       ctx.textAlign = "left";
       ctx.fillStyle = "rgba(215,222,240,0.55)";
-      ctx.fillText("BUILD v11 \u2022 SIZE-LOCK \u2022 MOUTH-SPIT", 10, VIEW_H - 10);
+      ctx.fillText("BUILD v12 \u2022 SIZE-LOCK \u2022 MOUTH-SPIT", 10, VIEW_H - 10);
       ctx.restore();
     },
 
@@ -2688,7 +2688,7 @@ window.__ASSET_BASE_URL__ = "./assets/";
           if (gbh > 8) {
             const graw = Math.max(0.82, PLAYER_LOCK_BODY / gbh);
             gw = Math.max(8, Math.round(w * Math.min(1.0, graw)));
-            gh = Math.max(8, Math.round(h * Math.min(1.65, graw)));
+            gh = Math.max(8, Math.round(h * Math.min(1.0, graw)));
             gx = -gw / 2;
             gy = PLAYER_FEET_Y - Math.round(((gft + 1) / L.fh) * gh);
           }
@@ -2717,8 +2717,9 @@ window.__ASSET_BASE_URL__ = "./assets/";
           const ft = m.feet[row * L.cols + f0];
           if (bh > 8) {
             const raw = Math.max(0.82, PLAYER_LOCK_BODY / bh);
-            const sy = Math.min(1.65, raw);
-            const sx = Math.min(p.anim === "dodge" ? 1.0 : 1.22, raw);
+            const isDodge = p.anim === "dodge";
+            const sy = isDodge ? Math.min(1.0, raw) : Math.min(1.65, raw);
+            const sx = isDodge ? Math.min(1.0, raw) : Math.min(1.22, raw);
             dw = Math.max(8, Math.round(w * sx));
             dh = Math.max(8, Math.round(h * sy));
             dx = -dw / 2;
