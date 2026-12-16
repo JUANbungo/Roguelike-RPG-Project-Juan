@@ -174,7 +174,7 @@ window.__ASSET_BASE_URL__ = "./assets/";
   const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
   const rand = (a, b) => a + Math.random() * (b - a);
   const VIEW_W = 1120, VIEW_H = 630, GROUND_Y = 528, STAGE_L = 90, STAGE_R = 1030;
-  const BUILD_TEXT = "BUILD v15 \u2022 FIGHTING \u2022 SIZE-LOCK";
+  const BUILD_TEXT = "BUILD v16 \u2022 FIGHTING \u2022 SIZE-LOCK";
 
   function showScreen(id) {
     document.querySelectorAll(".screen").forEach((s) => { s.style.display = s.id === id ? "flex" : "none"; });
@@ -406,7 +406,8 @@ window.__ASSET_BASE_URL__ = "./assets/";
         if (this.mp < (mv.mp || 0)) return false;
         this.mp -= (mv.mp || 0);
       }
-      this.state = kind; this.stateT = 0;
+      this.state = kind === "light" ? "attackL" : kind === "heavy" ? "attackH" : kind;
+      this.stateT = 0;
       this.move = { kind, ...mv, seq: moveSeq++ };
       this.moveHitDone = false;
       return true;
@@ -614,21 +615,30 @@ window.__ASSET_BASE_URL__ = "./assets/";
     me.blocking = false;
     if (!me.canAct()) return;
 
-    const wantRange = me.def.id === "ossuary_weaver" ? 340 : 85;
+    const isZoner = me.def.id === "ossuary_weaver";
+    const wantRange = isZoner ? 150 : 85;
     const canSpecial = me.mp >= (me.def.special.mp || 999);
 
-    if (me.def.id === "ossuary_weaver" && canSpecial && dist > 240 && Math.random() < 0.6 * aggression) {
+    if (isZoner && canSpecial && dist > 250 && Math.random() < 0.6 * aggression) {
       me.startMove("special"); me.aiIntent = "wait"; me.aiTimer = 0.4; return;
     }
-    if (me.def.id === "bloodblade" && canSpecial && dist < 210 && Math.random() < 0.5 * aggression) {
+    if (!isZoner && canSpecial && dist < 210 && Math.random() < 0.5 * aggression) {
       me.startMove("special"); me.aiIntent = "wait"; me.aiTimer = 0.5; return;
     }
     if (dist > wantRange + 30) { me.aiIntent = "advance"; me.state = "walk"; me.vx = toFoe * me.def.walk * me.speedMult(); return; }
-    if (dist < wantRange - 60) { me.aiIntent = "retreat"; me.state = "walk"; me.vx = -toFoe * me.def.walkBack * me.speedMult(); return; }
-    // in preferred range: attack
+    if (dist < wantRange - 50) {
+      if (Math.random() < 0.5) { me.aiIntent = "retreat"; me.state = "walk"; me.vx = -toFoe * me.def.walkBack * me.speedMult(); return; }
+      me.aiIntent = "wait";
+    }
+    // in preferred range: attack (only swing when the move can actually connect)
     if (Math.random() < 0.62 * aggression) {
-      const kind = Math.random() < 0.62 ? "light" : "heavy";
-      me.startMove(kind); me.aiIntent = "wait"; me.aiTimer = rand(0.28, 0.55);
+      const lightR = me.def.light.range + 15, heavyR = me.def.heavy.range + 22;
+      const kind = dist <= lightR && (Math.random() < 0.62 || dist > heavyR) ? "light" : "heavy";
+      if (dist <= (kind === "light" ? lightR : heavyR)) {
+        me.startMove(kind); me.aiIntent = "wait"; me.aiTimer = rand(0.28, 0.55);
+      } else {
+        me.aiIntent = "advance"; me.state = "walk"; me.vx = toFoe * me.def.walk * me.speedMult(); me.aiTimer = rand(0.12, 0.25);
+      }
     } else if (Math.random() < 0.2) {
       me.aiIntent = "retreat"; me.state = "walk"; me.vx = -toFoe * me.def.walkBack * me.speedMult(); me.aiTimer = 0.25;
     } else { me.aiIntent = "wait"; }
