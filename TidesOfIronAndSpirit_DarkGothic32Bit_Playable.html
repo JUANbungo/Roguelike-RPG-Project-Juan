@@ -1183,7 +1183,7 @@ window.__ASSET_BASE_URL__ = "./assets/";
       ctx.font = "11px monospace";
       ctx.textAlign = "left";
       ctx.fillStyle = "rgba(215,222,240,0.6)";
-      ctx.fillText("BUILD v7 \u2022 SIZE-LOCK", 10, cv.height - 10);
+      ctx.fillText("BUILD v8 \u2022 SIZE-LOCK", 10, cv.height - 10);
 
       // Flickering animated wall torches from props_animated_sheet.png
       const props = Assets.get("environment/tilesets/props_animated_sheet.png");
@@ -2615,7 +2615,7 @@ window.__ASSET_BASE_URL__ = "./assets/";
       ctx.font = "10px monospace";
       ctx.textAlign = "left";
       ctx.fillStyle = "rgba(215,222,240,0.55)";
-      ctx.fillText("BUILD v7 \u2022 SIZE-LOCK \u2022 MOUTH-SPIT", 10, VIEW_H - 10);
+      ctx.fillText("BUILD v8 \u2022 SIZE-LOCK \u2022 MOUTH-SPIT", 10, VIEW_H - 10);
       ctx.restore();
     },
 
@@ -2672,10 +2672,11 @@ window.__ASSET_BASE_URL__ = "./assets/";
           const bh = m.body[row * L.cols + f0];
           const ft = m.feet[row * L.cols + f0];
           if (bh > 8) {
-            const capS = SIZE_LOCKED_ANIMS[p.anim] > 1 ? 1.5 : 1.22;
-            const s = Math.max(0.82, Math.min(capS, PLAYER_LOCK_BODY / bh));
-            dw = Math.max(8, Math.round(w * s));
-            dh = Math.max(8, Math.round(h * s));
+            const raw = Math.max(0.82, PLAYER_LOCK_BODY / bh);
+            const sy = Math.min(1.65, raw);
+            const sx = Math.min(1.22, raw);
+            dw = Math.max(8, Math.round(w * sx));
+            dh = Math.max(8, Math.round(h * sy));
             dx = -dw / 2;
             dy = PLAYER_FEET_Y - Math.round(((ft + 1) / L.fh) * dh);
           }
