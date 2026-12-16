@@ -1180,6 +1180,10 @@ window.__ASSET_BASE_URL__ = "./assets/";
       const bg = Assets.get("environment/backgrounds/bg_main_menu_corridor.png");
       if (bg) ctx.drawImage(bg, 0, 0, cv.width, cv.height);
       else { ctx.fillStyle = "#0a0c12"; ctx.fillRect(0, 0, cv.width, cv.height); }
+      ctx.font = "11px monospace";
+      ctx.textAlign = "left";
+      ctx.fillStyle = "rgba(215,222,240,0.6)";
+      ctx.fillText("BUILD v7 \u2022 SIZE-LOCK", 10, cv.height - 10);
 
       // Flickering animated wall torches from props_animated_sheet.png
       const props = Assets.get("environment/tilesets/props_animated_sheet.png");
@@ -1556,6 +1560,7 @@ window.__ASSET_BASE_URL__ = "./assets/";
 
       this.enemies = []; this.corpses = []; this.summons = [];
       this.projectiles = []; this.vfx = []; this.numbers = []; this.drops = [];
+      this.pendingRanged = null;
       this.pillars = []; this.hazards = []; this.props = []; this.chests = [];
       this.shrineNpc = null;
 
@@ -1735,13 +1740,7 @@ window.__ASSET_BASE_URL__ = "./assets/";
         p.atkCd = Math.max(0.5, d.atkCd * 1.4);
         p.spitAnimT = 0.55;
         Sfx.play("shoot");
-        this.projectiles.push({
-          fromPlayer: true, x: p.x + Math.cos(ang) * 24, y: p.y - 12 + Math.sin(ang) * 14,
-          vx: Math.cos(ang) * 640, vy: Math.sin(ang) * 640,
-          dmg: d.dmg * 1.4 * (p.buffTimer > 0 ? 1.25 : 1.0), elem: c.element,
-          vfx: c.projVfx, frames: c.projFrames || (c.projVfx.includes("arrow") || c.projVfx.includes("bullet") ? 4 : 6),
-          life: d.range / 640, t: 0, ang: ang, impactVfx: c.projImpactVfx || null
-        });
+        this.pendingRanged = { t: 0.22, ang };
       } else {
         // Left-click melee slash for EVERY class
         p.atkCd = d.atkCd;
@@ -2187,6 +2186,22 @@ window.__ASSET_BASE_URL__ = "./assets/";
       p.mp = Math.min(p.maxMp, (p.mp || 0) + dt * 5);
       p.castAnimT = Math.max(0, p.castAnimT - dt);
       p.spitAnimT = Math.max(0, p.spitAnimT - dt);
+      if (this.pendingRanged) {
+        this.pendingRanged.t -= dt;
+        if (this.pendingRanged.t <= 0) {
+          const shot = this.pendingRanged;
+          this.pendingRanged = null;
+          const c = Run.cls();
+          const d2 = Run.derive();
+          this.projectiles.push({
+            fromPlayer: true, x: p.x + Math.cos(shot.ang) * 20, y: p.y - 70 + Math.sin(shot.ang) * 10,
+            vx: Math.cos(shot.ang) * 640, vy: Math.sin(shot.ang) * 640,
+            dmg: d2.dmg * 1.4 * (p.buffTimer > 0 ? 1.25 : 1.0), elem: c.element,
+            vfx: c.projVfx, frames: c.projFrames || (c.projVfx.includes("arrow") || c.projVfx.includes("bullet") ? 4 : 6),
+            life: d2.range / 640, t: 0, ang: shot.ang, impactVfx: c.projImpactVfx || null
+          });
+        }
+      }
       p.buffTimer = Math.max(0, p.buffTimer - dt);
       p.potHpCd = Math.max(0, p.potHpCd - dt);
       p.potAeCd = Math.max(0, p.potAeCd - dt);
@@ -2595,6 +2610,13 @@ window.__ASSET_BASE_URL__ = "./assets/";
 
       // 9. Corner Minimap (Screen Space)
       this.drawMinimap(ctx);
+
+      ctx.save();
+      ctx.font = "10px monospace";
+      ctx.textAlign = "left";
+      ctx.fillStyle = "rgba(215,222,240,0.55)";
+      ctx.fillText("BUILD v7 \u2022 SIZE-LOCK \u2022 MOUTH-SPIT", 10, VIEW_H - 10);
+      ctx.restore();
     },
 
     drawPlayer(ctx) {
