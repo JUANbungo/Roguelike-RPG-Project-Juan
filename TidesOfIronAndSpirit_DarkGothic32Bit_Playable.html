@@ -1198,10 +1198,10 @@ window.__ASSET_BASE_URL__ = "./assets/";
       const bg = Assets.get("environment/backgrounds/bg_main_menu_corridor.png");
       if (bg) ctx.drawImage(bg, 0, 0, cv.width, cv.height);
       else { ctx.fillStyle = "#0a0c12"; ctx.fillRect(0, 0, cv.width, cv.height); }
-      ctx.font = "11px monospace";
+      ctx.font = "bold 15px monospace";
       ctx.textAlign = "left";
-      ctx.fillStyle = "rgba(215,222,240,0.6)";
-      ctx.fillText("BUILD v12 \u2022 SIZE-LOCK", 10, cv.height - 10);
+      ctx.fillStyle = "rgba(238,198,96,0.92)";
+      ctx.fillText("BUILD v13 \u2022 SIZE-LOCK", 10, cv.height - 12);
 
       // Flickering animated wall torches from props_animated_sheet.png
       const props = Assets.get("environment/tilesets/props_animated_sheet.png");
@@ -2643,10 +2643,10 @@ window.__ASSET_BASE_URL__ = "./assets/";
       this.drawMinimap(ctx);
 
       ctx.save();
-      ctx.font = "10px monospace";
+      ctx.font = "bold 15px monospace";
       ctx.textAlign = "left";
-      ctx.fillStyle = "rgba(215,222,240,0.55)";
-      ctx.fillText("BUILD v12 \u2022 SIZE-LOCK \u2022 MOUTH-SPIT", 10, VIEW_H - 10);
+      ctx.fillStyle = "rgba(238,198,96,0.92)";
+      ctx.fillText("BUILD v13 \u2022 SIZE-LOCK \u2022 MOUTH-SPIT", 10, VIEW_H - 12);
       ctx.restore();
     },
 
