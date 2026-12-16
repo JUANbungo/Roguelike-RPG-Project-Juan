@@ -1285,7 +1285,7 @@ window.__ASSET_BASE_URL__ = "./assets/";
     const grid = el("gallery-grid");
     grid.innerHTML = "";
     const items = [];
-    CLASSES.forEach((c) => {
+    STARTER_JOBS.map((id) => CLASSES.find((c) => c.id === id)).filter(Boolean).forEach((c) => {
       items.push({ label: c.name, sheet: "sprites/classes/" + c.id + "_sheet.png", fw: 128, fh: 128, frames: 8, row: 0 });
       items.push({ label: c.tier2Name, sheet: "sprites/classes/" + c.tier2Id + "_sheet.png", fw: 128, fh: 128, frames: 8, row: 2 });
     });
